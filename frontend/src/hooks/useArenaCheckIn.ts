@@ -83,5 +83,31 @@ export function useArenaCheckIn(arenaId: number, includeRosters: boolean) {
     }
   };
 
-  return { view, loadError, refresh, save, addPlayer };
+  const assignMatchTeams = async (redTeamId: number, blueTeamId: number, matchNumber?: string) => {
+    let updated: ArenaCheckInView;
+    try {
+      const response = await staffRequest(`${url}/match`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          redTeamId,
+          blueTeamId,
+          matchNumber: matchNumber?.trim() || null,
+        }),
+      });
+      updated = await response.json();
+    } catch (error) {
+      void refresh();
+      throw error;
+    }
+    if (updated.match.arenaState) {
+      useArenaStore.getState().setArenaState(arenaId, updated.match.arenaState);
+    }
+    readSequence.current++;
+    setView(updated);
+    setLoadError('');
+    return updated;
+  };
+
+  return { view, loadError, refresh, save, addPlayer, assignMatchTeams };
 }

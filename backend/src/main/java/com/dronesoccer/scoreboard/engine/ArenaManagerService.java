@@ -1,5 +1,6 @@
 package com.dronesoccer.scoreboard.engine;
 
+import com.dronesoccer.scoreboard.model.dto.ArenaCheckInDTO;
 import com.dronesoccer.scoreboard.model.dto.ArenaSummaryDTO;
 import com.dronesoccer.scoreboard.model.dto.MatchControlCommand;
 import com.dronesoccer.scoreboard.model.dto.ScoreOverrideRequest;
@@ -192,6 +193,14 @@ public class ArenaManagerService {
         engine.loadMatchDirect(red, blue, matchNumber, tournamentName);
         broadcastSummary();
         log.info("Loaded match '{}' ({} vs {}) into Arena {}", matchNumber, red, blue, arenaId);
+    }
+
+    public ArenaCheckInDTO assignCheckInTeams(Long arenaId, String red, String blue, String matchNumber) {
+        ArenaMatchEngine engine = getArena(arenaId);
+        ArenaCheckInDTO snapshot = engine.assignCheckInTeams(red, blue, matchNumber);
+        broadcastSummary();
+        log.info("Assigned check-in teams ({} vs {}) to Arena {}", red, blue, arenaId);
+        return snapshot;
     }
 
     @org.springframework.context.event.EventListener

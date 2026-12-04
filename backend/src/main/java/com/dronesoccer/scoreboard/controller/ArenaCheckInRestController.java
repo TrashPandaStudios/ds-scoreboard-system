@@ -4,8 +4,10 @@ import com.dronesoccer.scoreboard.engine.ArenaManagerService;
 import com.dronesoccer.scoreboard.engine.ArenaMatchEngine;
 import com.dronesoccer.scoreboard.model.dto.ArenaCheckInDTO;
 import com.dronesoccer.scoreboard.model.dto.ArenaCheckInDTO.Side;
+import com.dronesoccer.scoreboard.model.dto.TeamDTO;
 import com.dronesoccer.scoreboard.model.dto.TeamPlayerDTO;
 import com.dronesoccer.scoreboard.service.TeamRosterService;
+import com.dronesoccer.scoreboard.service.TeamService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -32,16 +34,54 @@ public class ArenaCheckInRestController {
 
     private final ArenaManagerService arenas;
     private final TeamRosterService rosters;
+    private final TeamService teams;
 
     @GetMapping
     public ResponseEntity<CheckInView> getCheckIn(@PathVariable Long arenaId,
             @RequestParam(defaultValue = "true") boolean includeRosters) {
-        ArenaCheckInDTO match = requireArena(arenaId).getCheckIn();
+        if (arenaId == null || arenaId <= 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Arena not found.");
+        }
+        ArenaMatchEngine arena = arenas.findArena(arenaId);
+        ArenaCheckInDTO match = arena != null ? arena.getCheckIn() : unloadedCheckIn(arenaId);
         boolean showRosters = includeRosters && match.canCheckIn();
+        List<RosterTeamOption> availableTeams = includeRosters && match.matchToken() == null
+                ? getAvailableRosterTeams()
+                : List.of();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new CheckInView(
                 match,
                 showRosters ? rosters.getPlayersForTeam(match.red().name()) : List.of(),
-                showRosters ? rosters.getPlayersForTeam(match.blue().name()) : List.of()));
+                showRosters ? rosters.getPlayersForTeam(match.blue().name()) : List.of(),
+                availableTeams));
+    }
+
+    @PostMapping("/match")
+    public ResponseEntity<CheckInView> assignMatchTeams(@PathVariable Long arenaId,
+                                                        @Valid @RequestBody MatchTeamsRequest request) {
+        if (arenaId == null || arenaId <= 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Arena not found.");
+        }
+        if (request.redTeamId().equals(request.blueTeamId())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Choose two different teams for Red and Blue.");
+        }
+        TeamDTO redTeam = teams.getTeamById(request.redTeamId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Selected Red team was not found in the roster."));
+        TeamDTO blueTeam = teams.getTeamById(request.blueTeamId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Selected Blue team was not found in the roster."));
+
+        ArenaCheckInDTO match = arenas.assignCheckInTeams(
+                arenaId,
+                redTeam.getName(),
+                blueTeam.getName(),
+                request.matchNumber());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new CheckInView(
+                match,
+                rosters.getPlayersForTeam(match.red().name()),
+                rosters.getPlayersForTeam(match.blue().name()),
+                List.of()));
     }
 
     @PostMapping("/{side}/players")
@@ -94,7 +134,8 @@ public class ArenaCheckInRestController {
 
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<Map<String, String>> handleCheckInError(ResponseStatusException error) {
-        return ResponseEntity.status(error.getStatusCode()).body(Map.of("error", error.getReason()));
+        String reason = error.getReason() != null ? error.getReason() : "Check-in request could not be completed.";
+        return ResponseEntity.status(error.getStatusCode()).body(Map.of("error", reason));
     }
 
     private ArenaMatchEngine requireArena(Long arenaId) {
@@ -103,6 +144,32 @@ public class ArenaCheckInRestController {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Arena not found.");
         }
         return arena;
+    }
+
+    private ArenaCheckInDTO unloadedCheckIn(Long arenaId) {
+        return new ArenaCheckInDTO(
+                "Arena " + arenaId,
+                "TBD",
+                null,
+                false,
+                false,
+                new ArenaCheckInDTO.Team("TBD", null, null),
+                new ArenaCheckInDTO.Team("TBD", null, null),
+                null);
+    }
+
+    private List<RosterTeamOption> getAvailableRosterTeams() {
+        Map<Long, Long> counts = rosters.getPlayerCountsByTeam();
+        return teams.getAllTeams().stream()
+                .filter(team -> team.getName() != null
+                        && !team.getName().isBlank()
+                        && !"TBD".equalsIgnoreCase(team.getName().strip()))
+                .map(team -> new RosterTeamOption(
+                        team.getId(),
+                        team.getName(),
+                        team.getLogoUrl(),
+                        counts.getOrDefault(team.getId(), 0L)))
+                .toList();
     }
 
     private ResponseStatusException invalidLineup() {
@@ -117,7 +184,15 @@ public class ArenaCheckInRestController {
         return match;
     }
 
-    public record CheckInView(ArenaCheckInDTO match, List<TeamPlayerDTO> redRoster, List<TeamPlayerDTO> blueRoster) {
+    public record RosterTeamOption(Long id, String name, String logoUrl, long playerCount) {
+    }
+
+    public record CheckInView(ArenaCheckInDTO match, List<TeamPlayerDTO> redRoster, List<TeamPlayerDTO> blueRoster,
+                              List<RosterTeamOption> availableTeams) {
+    }
+
+    public record MatchTeamsRequest(@NotNull Long redTeamId, @NotNull Long blueTeamId,
+                                    @Size(max = 64) String matchNumber) {
     }
 
     public record CheckInRequest(UUID matchToken, UUID lineupVersion, List<UUID> playerIds, UUID strikerId) {

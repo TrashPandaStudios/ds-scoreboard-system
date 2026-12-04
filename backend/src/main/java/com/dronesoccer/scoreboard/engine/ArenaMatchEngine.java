@@ -1008,6 +1008,45 @@ public class ArenaMatchEngine {
         }
     }
 
+    public ArenaCheckInDTO assignCheckInTeams(String red, String blue, String matchNum) {
+        ArenaCheckInDTO snapshot;
+        stateLock.lock();
+        try {
+            if (checkInMatchToken != null) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "A match is already loaded on this arena. Review the current match.");
+            }
+            if (red == null || !hasNamedTeam(red) || blue == null || !hasNamedTeam(blue)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Choose valid Red and Blue teams from the roster.");
+            }
+            String trimmedRed = red.strip();
+            String trimmedBlue = blue.strip();
+            if (trimmedRed.equalsIgnoreCase(trimmedBlue)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Choose two different teams for Red and Blue.");
+            }
+
+            this.teamRed = trimmedRed;
+            this.teamBlue = trimmedBlue;
+            this.teamRedLogoUrl = teamLogoResolver != null ? teamLogoResolver.resolveLogoUrl(this.teamRed) : null;
+            this.teamBlueLogoUrl = teamLogoResolver != null ? teamLogoResolver.resolveLogoUrl(this.teamBlue) : null;
+            if (matchNum != null && !matchNum.isBlank()) {
+                this.matchNumber = matchNum.strip();
+            }
+
+            resetMatchState();
+            recentEvent = "Loaded Match " + this.matchNumber + " (" + this.teamRed + " vs " + this.teamBlue + ")";
+            audit("MATCH_LOAD", recentEvent);
+            stateVersion++;
+            snapshot = checkInSnapshot(toDTO());
+        } finally {
+            stateLock.unlock();
+        }
+        broadcastState();
+        return snapshot;
+    }
+
     private ArenaCheckInDTO checkInSnapshot(ArenaStateDTO arenaState) {
         return new ArenaCheckInDTO(arenaName, matchNumber, checkInMatchToken, canCheckIn(),
                 phase == MatchPhase.MATCH_ENDED,

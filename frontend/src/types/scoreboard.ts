@@ -124,10 +124,18 @@ export interface ArenaCheckInMatch {
   arenaState?: ArenaState;
 }
 
+export interface RosterTeamOption {
+  id: number;
+  name: string;
+  logoUrl: string | null;
+  playerCount: number;
+}
+
 export interface ArenaCheckInView {
   match: ArenaCheckInMatch;
   redRoster: TeamPlayer[];
   blueRoster: TeamPlayer[];
+  availableTeams?: RosterTeamOption[];
 }
 
 export interface ArenaSummary {

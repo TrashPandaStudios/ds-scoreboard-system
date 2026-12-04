@@ -2,18 +2,21 @@ package com.dronesoccer.scoreboard;
 
 import com.dronesoccer.scoreboard.controller.ArenaCheckInRestController;
 import com.dronesoccer.scoreboard.controller.ArenaCheckInRestController.CheckInRequest;
+import com.dronesoccer.scoreboard.controller.ArenaCheckInRestController.MatchTeamsRequest;
 import com.dronesoccer.scoreboard.controller.ArenaCheckInRestController.PlayerRequest;
 import com.dronesoccer.scoreboard.controller.ArenaCheckInRestController.StrikerRequest;
 import com.dronesoccer.scoreboard.engine.ArenaManagerService;
 import com.dronesoccer.scoreboard.engine.ArenaMatchEngine;
 import com.dronesoccer.scoreboard.model.dto.ArenaCheckInDTO.Side;
 import com.dronesoccer.scoreboard.model.dto.MatchControlCommand;
+import com.dronesoccer.scoreboard.model.dto.TeamDTO;
 import com.dronesoccer.scoreboard.model.dto.TeamPlayerDTO;
 import com.dronesoccer.scoreboard.model.entity.MatchRecord;
 import com.dronesoccer.scoreboard.repository.MatchRecordRepository;
 import com.dronesoccer.scoreboard.service.HardwareBuzzerService;
 import com.dronesoccer.scoreboard.service.MatchAuditService;
 import com.dronesoccer.scoreboard.service.TeamRosterService;
+import com.dronesoccer.scoreboard.service.TeamService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,6 +27,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
@@ -33,8 +38,10 @@ import static org.mockito.Mockito.*;
 
 class ArenaCheckInTest {
     private ArenaMatchEngine arena;
+    private ArenaManagerService arenas;
     private ArenaCheckInRestController controller;
     private TeamRosterService rosters;
+    private TeamService teams;
     private MatchAuditService audit;
     private MatchRecordRepository matches;
     private List<UUID> redIds;
@@ -49,9 +56,13 @@ class ArenaCheckInTest {
                 mock(HardwareBuzzerService.class), matches, null, audit,
                 180000, 60000, 90000, 30000);
 
-        ArenaManagerService arenas = mock(ArenaManagerService.class);
+        arenas = mock(ArenaManagerService.class);
         when(arenas.findArena(1L)).thenReturn(arena);
+        when(arenas.assignCheckInTeams(eq(1L), anyString(), anyString(), any()))
+                .thenAnswer(inv -> arena.assignCheckInTeams(
+                        inv.getArgument(1), inv.getArgument(2), inv.getArgument(3)));
         rosters = mock(TeamRosterService.class);
+        teams = mock(TeamService.class);
         List<TeamPlayerDTO> red = players("Red");
         List<TeamPlayerDTO> blue = players("Blue");
         when(rosters.getPlayersForTeam("Red Phoenix")).thenReturn(red);
@@ -59,7 +70,7 @@ class ArenaCheckInTest {
         redIds = red.stream().map(TeamPlayerDTO::id).toList();
         blueIds = blue.stream().map(TeamPlayerDTO::id).toList();
 
-        controller = new ArenaCheckInRestController(arenas, rosters);
+        controller = new ArenaCheckInRestController(arenas, rosters, teams);
         arena.loadMatchDirect("Red Phoenix", "Blue Comets", "M-101", "Tournament");
         token = arena.getCheckIn().matchToken();
     }
@@ -255,6 +266,85 @@ class ArenaCheckInTest {
         assertEquals(2, overrides.get(1).path("strikerCredits").size());
         assertCredit(overrides.get(1), redIds.get(0), -1);
         assertCredit(overrides.get(1), redIds.get(1), -1);
+    }
+
+    @Test
+    void listsLoadedRosterTeamsWhenNoMatchIsLoadedAndAssignsSelectedTeams() {
+        ArenaMatchEngine unloaded = new ArenaMatchEngine(2L, "Arena 2", mock(SimpMessagingTemplate.class),
+                mock(HardwareBuzzerService.class), matches, null, audit,
+                180000, 60000, 90000, 30000);
+        unloaded.setTeamLogoResolver(name -> "Red Phoenix".equals(name) ? "/api/teams/logos/red.png" : null);
+        when(arenas.findArena(2L)).thenReturn(unloaded);
+        when(arenas.assignCheckInTeams(eq(2L), anyString(), anyString(), any()))
+                .thenAnswer(inv -> unloaded.assignCheckInTeams(
+                        inv.getArgument(1), inv.getArgument(2), inv.getArgument(3)));
+
+        TeamDTO redTeam = TeamDTO.builder().id(10L).name("Red Phoenix").logoUrl("/api/teams/logos/red.png").build();
+        TeamDTO blueTeam = TeamDTO.builder().id(20L).name("Blue Comets").logoUrl(null).build();
+        TeamDTO tbdStub = TeamDTO.builder().id(30L).name("TBD").logoUrl(null).build();
+        when(teams.getAllTeams()).thenReturn(List.of(blueTeam, redTeam, tbdStub));
+        when(teams.getTeamById(10L)).thenReturn(Optional.of(redTeam));
+        when(teams.getTeamById(20L)).thenReturn(Optional.of(blueTeam));
+        when(rosters.getPlayerCountsByTeam()).thenReturn(Map.of(10L, 6L, 20L, 6L));
+
+        var initial = controller.getCheckIn(2L, true).getBody();
+        assertNull(initial.match().matchToken());
+        assertTrue(initial.redRoster().isEmpty());
+        assertTrue(initial.blueRoster().isEmpty());
+        assertEquals(2, initial.availableTeams().size());
+        assertEquals("Blue Comets", initial.availableTeams().get(0).name());
+        assertEquals(6L, initial.availableTeams().get(0).playerCount());
+        assertEquals("Red Phoenix", initial.availableTeams().get(1).name());
+        assertEquals("/api/teams/logos/red.png", initial.availableTeams().get(1).logoUrl());
+
+        assertTrue(controller.getCheckIn(2L, false).getBody().availableTeams().isEmpty());
+
+        var assigned = controller.assignMatchTeams(2L, new MatchTeamsRequest(10L, 20L, "M-205")).getBody();
+        assertNotNull(assigned.match().matchToken());
+        assertTrue(assigned.match().canCheckIn());
+        assertEquals("M-205", assigned.match().matchNumber());
+        assertEquals("Red Phoenix", assigned.match().red().name());
+        assertEquals("/api/teams/logos/red.png", assigned.match().red().logoUrl());
+        assertEquals("Blue Comets", assigned.match().blue().name());
+        assertEquals(6, assigned.redRoster().size());
+        assertEquals(6, assigned.blueRoster().size());
+        assertTrue(assigned.availableTeams().isEmpty());
+        assertNotNull(assigned.match().arenaState());
+        assertEquals("Red Phoenix", assigned.match().arenaState().getTeamRed());
+
+        var checkedIn = controller.checkInTeam(2L, Side.RED,
+                new CheckInRequest(assigned.match().matchToken(), null, redIds.subList(0, 5), redIds.get(0)));
+        assertEquals(5, checkedIn.red().lineup().players().size());
+    }
+
+    @Test
+    void returnsUnloadedCheckInWithoutConjuringArenaOnGetAndValidatesArenaId() {
+        TeamDTO redTeam = TeamDTO.builder().id(10L).name("Red Phoenix").build();
+        when(teams.getAllTeams()).thenReturn(List.of(redTeam));
+        when(rosters.getPlayerCountsByTeam()).thenReturn(Map.of(10L, 6L));
+
+        var view = controller.getCheckIn(3L, true).getBody();
+        assertEquals("Arena 3", view.match().arenaName());
+        assertNull(view.match().matchToken());
+        assertEquals(1, view.availableTeams().size());
+        verify(arenas, never()).getArena(3L);
+
+        assertRejected(404, () -> controller.getCheckIn(0L, true));
+        assertRejected(404, () -> controller.assignMatchTeams(0L, new MatchTeamsRequest(10L, 20L, null)));
+    }
+
+    @Test
+    void rejectsInvalidOrConflictingMatchTeamAssignments() {
+        TeamDTO redTeam = TeamDTO.builder().id(10L).name("Red Phoenix").build();
+        TeamDTO blueTeam = TeamDTO.builder().id(20L).name("Blue Comets").build();
+        when(teams.getTeamById(10L)).thenReturn(Optional.of(redTeam));
+        when(teams.getTeamById(20L)).thenReturn(Optional.of(blueTeam));
+        when(teams.getTeamById(99L)).thenReturn(Optional.empty());
+
+        assertRejected(400, () -> controller.assignMatchTeams(1L, new MatchTeamsRequest(10L, 10L, null)));
+        assertRejected(400, () -> controller.assignMatchTeams(1L, new MatchTeamsRequest(10L, 99L, null)));
+        assertRejected(409, () -> controller.assignMatchTeams(1L, new MatchTeamsRequest(10L, 20L, "M-999")));
+        assertEquals("M-101", arena.getCheckIn().matchNumber());
     }
 
     private List<JsonNode> auditedScores(String type, int count) {

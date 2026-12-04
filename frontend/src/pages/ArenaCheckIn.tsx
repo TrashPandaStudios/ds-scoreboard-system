@@ -2,6 +2,7 @@ import { FormEvent, useId, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Check, ClipboardCheck, Moon, Sun, UserPlus } from 'lucide-react';
 import { TeamBadge } from '../components/common/TeamBadge';
+import { MatchTeamPicker } from '../components/checkin/MatchTeamPicker';
 import { MatchStrikerForm } from '../components/referee/MatchStrikerForm';
 import { useArenaCheckIn } from '../hooks/useArenaCheckIn';
 import { useSpectatorTheme } from '../hooks/useSpectatorTheme';
@@ -11,7 +12,7 @@ const MAX_LINEUP_SIZE = 5;
 const SIDES = ['red', 'blue'] as const;
 const secondaryButton = 'inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--court-line)] bg-[var(--court-control-bg)] px-4 py-2 text-sm font-semibold text-[var(--court-ink)] hover:bg-[var(--court-control-hover)]';
 const primaryButton = 'inline-flex min-h-11 items-center justify-center rounded-lg bg-[var(--court-active-pill-bg)] px-4 py-2 text-sm font-bold text-[var(--court-active-pill-fg)] hover:opacity-90 disabled:opacity-45';
-type BusyAction = 'add' | 'save' | null;
+type BusyAction = 'add' | 'save' | 'load' | null;
 
 interface LineupFormProps {
   team: CheckInTeam;
@@ -122,7 +123,7 @@ function LineupForm({ team, roster, busy, onSave, onAdd }: LineupFormProps) {
 }
 
 function ArenaCheckInPage({ arenaId }: { arenaId: number }) {
-  const { view, loadError, refresh, save, addPlayer } = useArenaCheckIn(arenaId, true);
+  const { view, loadError, refresh, save, addPlayer, assignMatchTeams } = useArenaCheckIn(arenaId, true);
   const { theme, toggleTheme } = useSpectatorTheme();
   const [selection, setSelection] = useState<{ token: string; side: TeamSide } | null>(null);
   const [busy, setBusy] = useState<BusyAction>(null);
@@ -152,6 +153,25 @@ function ArenaCheckInPage({ arenaId }: { arenaId: number }) {
     } catch (error) {
       setFeedback({ token: match.matchToken, message: error instanceof Error ? error.message : 'Could not add the team member.', error: true });
       return false;
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const loadMatchTeams = async (redTeamId: number, blueTeamId: number, matchNumber: string) => {
+    if (busy) return;
+    setBusy('load');
+    setFeedback(null);
+    try {
+      const updated = await assignMatchTeams(redTeamId, blueTeamId, matchNumber);
+      if (updated.match.matchToken) {
+        setSelection({ token: updated.match.matchToken, side: 'red' });
+        setFeedback({
+          token: updated.match.matchToken,
+          message: `${updated.match.red.name} vs ${updated.match.blue.name} loaded. Select flying lineups below.`,
+          error: false,
+        });
+      }
     } finally {
       setBusy(null);
     }
@@ -206,8 +226,16 @@ function ArenaCheckInPage({ arenaId }: { arenaId: number }) {
           </div>
         )}
         {!view && !loadError && <p role="status" className="mt-5 text-[var(--court-muted)]">Loading match…</p>}
-        {match && !match.matchToken && (
-          <p className="mt-5 text-[var(--court-ink-secondary)]">Load a match in the referee console to set its flying lineups.</p>
+        {view && match && !match.matchToken && (
+          <MatchTeamPicker
+            arenaName={match.arenaName}
+            currentRedName={match.red.name}
+            currentBlueName={match.blue.name}
+            currentMatchNumber={match.matchNumber}
+            teams={view.availableTeams ?? []}
+            busy={busy !== null}
+            onLoadMatch={loadMatchTeams}
+          />
         )}
         {view && match?.matchToken && team && (
           <>

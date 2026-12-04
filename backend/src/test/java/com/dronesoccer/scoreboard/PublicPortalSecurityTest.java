@@ -123,6 +123,7 @@ class PublicPortalSecurityTest {
                 "/api/arenas/hardware/status",
                 "/api/arenas/config/intermission",
                 "/api/arenas/1/check-in",
+                "/api/arenas/1/check-in/match",
                 "/api/arenas/1/check-in/RED/players",
                 "/api/tournament/check-in/events",
                 "/api/tournament/check-in/events/0/teams",
