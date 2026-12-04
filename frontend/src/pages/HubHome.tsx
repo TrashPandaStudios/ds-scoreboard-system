@@ -9,7 +9,7 @@ import { TeamBadge } from '../components/common/TeamBadge';
 import { getSpectatorPhaseMeta } from '../components/public/PublicLiveCard';
 import { useAuthoritativeTimer } from '../hooks/useAuthoritativeTimer';
 import { ArenaSummary } from '../types/scoreboard';
-import { Tv, Sliders, Plus, Trash2, LayoutDashboard, Globe, ExternalLink } from 'lucide-react';
+import { Tv, Sliders, Plus, Trash2, LayoutDashboard, Globe, ExternalLink, ClipboardCheck } from 'lucide-react';
 
 const HubCageRow: React.FC<{
   cageId: number;
@@ -307,6 +307,14 @@ export const HubHome: React.FC = () => {
             >
               <Globe className="w-4 h-4" />
               <span>Public live portal</span>
+            </Link>
+
+            <Link
+              to="/tournament/check-in"
+              className="px-3.5 py-2 rounded-lg bg-[var(--court-control-bg)] hover:bg-[var(--court-control-hover)] border border-[var(--court-line)] text-xs font-semibold text-[var(--court-ink)] inline-flex items-center gap-1.5 transition-colors"
+            >
+              <ClipboardCheck className="w-4 h-4 text-[var(--court-accent-link)]" />
+              <span>Tournament check-in</span>
             </Link>
 
             <Link

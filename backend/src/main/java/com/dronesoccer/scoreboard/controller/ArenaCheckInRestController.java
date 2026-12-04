@@ -6,6 +6,10 @@ import com.dronesoccer.scoreboard.model.dto.ArenaCheckInDTO;
 import com.dronesoccer.scoreboard.model.dto.ArenaCheckInDTO.Side;
 import com.dronesoccer.scoreboard.model.dto.TeamPlayerDTO;
 import com.dronesoccer.scoreboard.service.TeamRosterService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -40,14 +44,22 @@ public class ArenaCheckInRestController {
                 showRosters ? rosters.getPlayersForTeam(match.blue().name()) : List.of()));
     }
 
+    @PostMapping("/{side}/players")
+    @ResponseStatus(HttpStatus.CREATED)
+    public TeamPlayerDTO addPlayer(@PathVariable Long arenaId, @PathVariable Side side,
+                                   @Valid @RequestBody PlayerRequest request) {
+        ArenaCheckInDTO match = requireCurrentMatch(requireArena(arenaId), request.matchToken());
+        if (!match.canCheckIn()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Match check-in closes when the match starts.");
+        }
+        return rosters.addPlayerForTeam(match.team(side).name(), request.name());
+    }
+
     @PutMapping("/{side}")
     public ArenaCheckInDTO checkInTeam(@PathVariable Long arenaId, @PathVariable Side side,
                                       @RequestBody CheckInRequest request) {
         ArenaMatchEngine arena = requireArena(arenaId);
-        ArenaCheckInDTO match = arena.getCheckIn();
-        if (match.matchToken() == null || !match.matchToken().equals(request.matchToken())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "The match or its teams changed. Review the current match.");
-        }
+        ArenaCheckInDTO match = requireCurrentMatch(arena, request.matchToken());
         List<UUID> requestedIds = request.playerIds();
         if (requestedIds == null || requestedIds.size() > MAX_LINEUP_SIZE) {
             throw invalidLineup();
@@ -97,10 +109,21 @@ public class ArenaCheckInRestController {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose one to five different registered players from this team.");
     }
 
+    private ArenaCheckInDTO requireCurrentMatch(ArenaMatchEngine arena, UUID token) {
+        ArenaCheckInDTO match = arena.getCheckIn();
+        if (match.matchToken() == null || !match.matchToken().equals(token)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The match or its teams changed. Review the current match.");
+        }
+        return match;
+    }
+
     public record CheckInView(ArenaCheckInDTO match, List<TeamPlayerDTO> redRoster, List<TeamPlayerDTO> blueRoster) {
     }
 
     public record CheckInRequest(UUID matchToken, UUID lineupVersion, List<UUID> playerIds, UUID strikerId) {
+    }
+
+    public record PlayerRequest(@NotNull UUID matchToken, @NotBlank @Size(max = 120) String name) {
     }
 
     public record StrikerRequest(UUID matchToken, UUID lineupVersion, UUID strikerId) {

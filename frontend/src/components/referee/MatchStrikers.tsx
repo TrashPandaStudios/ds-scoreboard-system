@@ -19,7 +19,7 @@ export function MatchStrikers({ arenaId }: { arenaId: number }) {
           />
         ) : (
           <p key={side} className="self-center text-sm text-[var(--court-muted)]">
-            {name} {lineup ? 'checked in without a flying lineup.' : 'has no checked-in lineup.'}
+            {name} has no flying lineup.
           </p>
         );
       })}

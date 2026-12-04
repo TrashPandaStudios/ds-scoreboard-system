@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useArenaStore } from '../store/arenaStore';
 import { useArenaWebSocket } from '../hooks/useArenaWebSocket';
 import { HeaderNav } from '../components/common/HeaderNav';
@@ -31,6 +31,7 @@ import {
   Copy,
   Check,
   ExternalLink,
+  ClipboardCheck,
 } from 'lucide-react';
 
 export const MasterDashboard: React.FC = () => {
@@ -212,6 +213,11 @@ export const MasterDashboard: React.FC = () => {
 
           {/* Secondary Action Strip */}
           <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[var(--court-line-soft)]">
+            <Link to="/tournament/check-in"
+              className="px-3 py-1.5 rounded-lg bg-[var(--court-control-bg)] hover:bg-[var(--court-control-hover)] border border-[var(--court-line)] text-xs font-semibold text-[var(--court-ink)] inline-flex items-center gap-1.5 transition-colors">
+              <ClipboardCheck className="w-3.5 h-3.5 text-[var(--court-accent-link)]" />
+              Tournament check-in
+            </Link>
             <button
               type="button"
               onClick={() => setIsPreloadModalOpen(true)}

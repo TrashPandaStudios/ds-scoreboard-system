@@ -40,9 +40,8 @@ Built with **Java 17 / Spring Boot 3**, **Spring WebSocket (STOMP)**, embedded *
   | `B` | Trigger Physical / Audio Buzzer |
 - Inline click-to-edit overrides for Team Names, Scores, Penalties, and Clock (+10s, -10s, Reset 03:00, custom time).
 - Set awarding (Red, Blue, Tie), side-swap toggle, and match persistence.
-- Each arena has a **Team check-in** page at `/arena/:id/check-in`. After loading a match, select either team, choose one to five flying players, and select one of them as striker. Then check in the other team or return to the referee console.
-- If a team has no registered players, the referee can choose **Check in without players** and continue.
-- Referees can start any match without check-in. Once play starts, the flying lineup is fixed. Use **Change striker** on the referee console to select another player from that lineup during the match. Loading or resetting a match clears the previous check-ins.
+- Open **Match check-in** from the referee console to add missing team members, select one to five flying players, and choose one of them as striker for the loaded match.
+- Referees can start any match without a saved flying lineup. Once play starts, the flying lineup is fixed. Use **Change striker** on the referee console to select another player from that lineup during the match.
 
 ### 5. Transparent OBS Broadcast Overlays (`/arena/:id/overlay/*`)
 - Dedicated zero-background (`background: transparent !important;`) endpoints:
@@ -56,7 +55,9 @@ Built with **Java 17 / Spring Boot 3**, **Spring WebSocket (STOMP)**, embedded *
 - Match History & Auditing table with granular set-by-set breakdown and CSV export.
 - Expand a saved match to view its audit log. Goal entries credit the striker assigned when the referee recorded the goal. Score corrections that remove a credited goal also record whose credit was removed.
 - Tournament Match Queuing & Arena assignment.
-- Use **Teams → Manage players** to add, rename, or remove players for manually registered and schedule-imported teams.
+- Use **Teams → Import players** (or **Tournament check-in → Import players**) to bulk-load player names across teams before check-in from a CSV/TSV file or pasted spreadsheet (`Team, Player` or `Team, Player 1, Player 2, ...`), with automatic team registration, duplicate skipping, and an optional replace-roster toggle.
+- Use **Teams → Manage players** to add players one by one, paste a multi-line player list, or rename and remove players for manually registered and schedule-imported teams.
+- Use **Tournament check-in** at `/tournament/check-in` to register teams in the shared Team Registry, bulk-import player rosters, check in each team when it arrives, and mark the players who are present. Staff can add missing players during check-in. Use **New tournament** to start a separate attendance list.
 - Sponsor partner banner manager.
 
 ### 7. Public Live Spectator Portal & Arena Info Displays (`/live`, `/live/arena/:id/display` & Dedicated Port `8081` + Optional Cloudflare Tunnel)

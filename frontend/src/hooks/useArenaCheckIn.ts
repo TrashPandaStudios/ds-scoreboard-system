@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { staffRequest } from '../api/staffRequest';
 import { useArenaStore } from '../store/arenaStore';
-import { ArenaCheckInMatch, ArenaCheckInView, TeamSide } from '../types/scoreboard';
+import { ArenaCheckInMatch, ArenaCheckInView, TeamPlayer, TeamSide } from '../types/scoreboard';
 
 export function useArenaCheckIn(arenaId: number, includeRosters: boolean) {
   const [view, setView] = useState<ArenaCheckInView | null>(null);
@@ -62,5 +62,26 @@ export function useArenaCheckIn(arenaId: number, includeRosters: boolean) {
     void refresh();
   };
 
-  return { view, loadError, refresh, save };
+  const addPlayer = async (match: ArenaCheckInMatch, side: TeamSide, name: string) => {
+    try {
+      const response = await staffRequest(`${url}/${side.toUpperCase()}/players`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ matchToken: match.matchToken, name }),
+      });
+      const player: TeamPlayer = await response.json();
+      const rosterKey = side === 'red' ? 'redRoster' : 'blueRoster';
+      readSequence.current++;
+      setView((current) => {
+        if (current?.match.matchToken !== match.matchToken || !current?.match.canCheckIn) return current;
+        const roster = current[rosterKey].filter(({ id }) => id !== player.id);
+        return { ...current, [rosterKey]: [...roster, player].sort((a, b) => a.name.localeCompare(b.name)) };
+      });
+      return player;
+    } finally {
+      void refresh();
+    }
+  };
+
+  return { view, loadError, refresh, save, addPlayer };
 }

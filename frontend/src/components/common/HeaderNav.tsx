@@ -76,6 +76,23 @@ export const HeaderNav: React.FC<HeaderNavProps> = ({ arenaId = 1, variant = 'cl
     return null;
   }
 
+  if (variant === 'minimal') {
+    return (
+      <header className="sticky top-0 z-40 border-b border-[var(--court-line)] bg-[var(--court-surface)] px-4 py-3 lg:px-8">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
+          <Link to="/" className="flex items-center gap-2.5">
+            <DroneRingEmblem />
+            <span className="spectator-numeral text-xl font-extrabold">Drone Soccer Engine</span>
+          </Link>
+          <div className="flex items-center gap-3">
+            <Link to="/master" className="text-xs font-semibold text-[var(--court-ink-secondary)] hover:underline">Admin panel</Link>
+            {themeToggleBtn}
+          </div>
+        </div>
+      </header>
+    );
+  }
+
   // -------------------------------------------------------------------------
   // REFEREE CONSOLE VARIANT: Cage-scoped referee desk with monitor launchers
   // -------------------------------------------------------------------------

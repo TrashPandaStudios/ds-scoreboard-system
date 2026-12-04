@@ -123,7 +123,13 @@ class PublicPortalSecurityTest {
                 "/api/arenas/hardware/status",
                 "/api/arenas/config/intermission",
                 "/api/arenas/1/check-in",
+                "/api/arenas/1/check-in/RED/players",
+                "/api/tournament/check-in/events",
+                "/api/tournament/check-in/events/0/teams",
                 "/api/teams/1/players",
+                "/api/teams/1/players/bulk",
+                "/api/teams/rosters/counts",
+                "/api/teams/rosters/import",
                 "/api/sponsors/all",
                 "/api/queue/template",
                 "/api/system/public-portal"
@@ -146,7 +152,8 @@ class PublicPortalSecurityTest {
     @Test
     void testPublicPortalRedirectsStaffSpaRoutesToRoot() throws Exception {
         String[] staffRoutes = {
-                "/master", "/admin", "/admin-panel", "/referee", "/arena/1/referee", "/arena/1/admin", "/arena/1/check-in"
+                "/master", "/admin", "/admin-panel", "/referee", "/arena/1/referee", "/arena/1/admin", "/arena/1/check-in",
+                "/tournament/check-in", "/arena/1/lineup"
         };
         for (String route : staffRoutes) {
             MockHttpServletRequest req = new MockHttpServletRequest("GET", route);

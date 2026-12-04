@@ -4,6 +4,7 @@ import { HubHome } from './pages/HubHome';
 import { CrowdDisplay } from './pages/CrowdDisplay';
 import { RefereeConsole } from './pages/RefereeConsole';
 import { ArenaCheckIn } from './pages/ArenaCheckIn';
+import { TournamentCheckIn } from './pages/TournamentCheckIn';
 import { MasterDashboard } from './pages/MasterDashboard';
 import { PublicLiveHub } from './pages/PublicLiveHub';
 import { PublicMatchDetail } from './pages/PublicMatchDetail';
@@ -110,6 +111,8 @@ export const App: React.FC = () => {
         <Route path="/referee" element={<Navigate to="/arena/1/referee" replace />} />
         <Route path="/arena/:id/admin" element={<RefereeConsole />} />
         <Route path="/arena/:id/check-in" element={<ArenaCheckIn />} />
+        <Route path="/arena/:id/lineup" element={<ArenaCheckIn />} />
+        <Route path="/tournament/check-in" element={<TournamentCheckIn />} />
 
         {/* Admin Panel & Master Tournament Dashboard */}
         <Route path="/admin" element={<Navigate to="/master" replace />} />

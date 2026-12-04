@@ -28,7 +28,7 @@ public class PublicPortalSecurity {
     );
 
     private static final Pattern BLOCKED_PUBLIC_SPA_PATHS = Pattern.compile(
-            "^/(?:master|admin|admin-panel|referee|display|arena)(?:/.*)?$"
+            "^/(?:master|admin|admin-panel|referee|display|arena|tournament)(?:/.*)?$"
     );
 
     private final PublicPortalProperties properties;

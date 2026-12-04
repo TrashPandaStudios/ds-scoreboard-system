@@ -71,6 +71,34 @@ export interface TeamPlayer {
   name: string;
 }
 
+export interface SingleTeamBulkResult {
+  teamId: number;
+  teamName: string;
+  addedCount: number;
+  skippedCount: number;
+  removedCount: number;
+  players: TeamPlayer[];
+}
+
+export interface TeamRosterImportSummary {
+  teamId: number;
+  teamName: string;
+  created: boolean;
+  addedCount: number;
+  skippedCount: number;
+  removedCount: number;
+  totalPlayers: number;
+}
+
+export interface RosterImportResult {
+  teamsProcessed: number;
+  teamsCreated: number;
+  playersAdded: number;
+  playersSkipped: number;
+  playersRemoved: number;
+  teams: TeamRosterImportSummary[];
+}
+
 export type TeamSide = 'red' | 'blue';
 
 export interface MatchLineup {

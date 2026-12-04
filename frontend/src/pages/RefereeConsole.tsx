@@ -256,7 +256,7 @@ export const RefereeConsole: React.FC = () => {
               className="px-3 py-2 rounded-lg bg-[var(--court-control-bg)] hover:bg-[var(--court-control-hover)] text-[var(--court-ink)] border border-[var(--court-line)] text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <ClipboardCheck className="w-4 h-4 text-[var(--court-accent-link)]" />
-              Team check-in
+              Match check-in
             </Link>
 
             <button

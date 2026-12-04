@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Team } from '../../types/scoreboard';
+import { RosterImportResult, Team } from '../../types/scoreboard';
 import { TeamBadge } from '../common/TeamBadge';
 import { TeamRosterDialog } from './TeamRosterDialog';
+import { ImportRostersModal } from './ImportRostersModal';
 import {
   Users,
   Plus,
   UploadCloud,
+  FileSpreadsheet,
   Trash2,
   X,
   Search,
@@ -17,7 +19,9 @@ import {
 
 export const TeamsManagementPanel: React.FC = () => {
   const [teams, setTeams] = useState<Team[]>([]);
+  const [playerCounts, setPlayerCounts] = useState<Record<number, number>>({});
   const [rosterTeam, setRosterTeam] = useState<Team | null>(null);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [uploadingTeamId, setUploadingTeamId] = useState<number | null>(null);
@@ -34,12 +38,19 @@ export const TeamsManagementPanel: React.FC = () => {
   const fetchTeams = async () => {
     setIsLoading(true);
     try {
-      const res = await fetch('/api/teams');
-      if (res.ok) {
-        const data = await res.json();
+      const [teamsRes, countsRes] = await Promise.all([
+        fetch('/api/teams', { cache: 'no-store' }),
+        fetch('/api/teams/rosters/counts', { cache: 'no-store' }).catch(() => null),
+      ]);
+      if (teamsRes.ok) {
+        const data = await teamsRes.json();
         setTeams(data);
       } else {
         setFeedbackMessage({ type: 'error', text: 'Failed to load teams from server' });
+      }
+      if (countsRes && countsRes.ok) {
+        const countsData = await countsRes.json();
+        setPlayerCounts(countsData);
       }
     } catch (e) {
       console.error(e);
@@ -47,6 +58,23 @@ export const TeamsManagementPanel: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleRostersImported = (result: RosterImportResult) => {
+    const parts = [
+      `Imported ${result.playersAdded} ${result.playersAdded === 1 ? 'player' : 'players'} across ${result.teamsProcessed} ${result.teamsProcessed === 1 ? 'team' : 'teams'}`,
+    ];
+    if (result.teamsCreated > 0) {
+      parts.push(`${result.teamsCreated} new ${result.teamsCreated === 1 ? 'team' : 'teams'} registered`);
+    }
+    if (result.playersSkipped > 0) {
+      parts.push(`${result.playersSkipped} kept/skipped`);
+    }
+    if (result.playersRemoved > 0) {
+      parts.push(`${result.playersRemoved} removed`);
+    }
+    setFeedbackMessage({ type: 'success', text: `${parts.join(' · ')}.` });
+    void fetchTeams();
   };
 
   useEffect(() => {
@@ -182,11 +210,11 @@ export const TeamsManagementPanel: React.FC = () => {
             </span>
           </h2>
           <p className="text-xs text-[var(--court-muted)] mt-0.5">
-            Manage players for arena check-in and logos for live displays.
+            Manage player rosters and logos for live displays.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <div className="relative flex-1 sm:w-56">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--court-muted)]" />
             <input
@@ -197,6 +225,15 @@ export const TeamsManagementPanel: React.FC = () => {
               className="w-full pl-9 pr-3 py-2 bg-[var(--court-subtle)] border border-[var(--court-line)] rounded-lg text-xs text-[var(--court-ink)] placeholder:text-[var(--court-muted)]"
             />
           </div>
+
+          <button
+            type="button"
+            onClick={() => setIsImportModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap border border-[var(--court-line)] bg-[var(--court-control-bg)] hover:bg-[var(--court-control-hover)] text-[var(--court-ink)] transition-colors"
+          >
+            <FileSpreadsheet className="w-4 h-4 text-[var(--court-accent-link)]" />
+            <span>Import players</span>
+          </button>
 
           <button
             type="button"
@@ -258,15 +295,25 @@ export const TeamsManagementPanel: React.FC = () => {
               : 'Teams are registered automatically when a schedule is preloaded, or you can add them manually.'}
           </p>
           {!searchQuery && !isLoading && (
-            <button
-              type="button"
-              onClick={() => setIsCreateModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-white text-xs font-semibold"
-              style={{ backgroundColor: 'var(--drone-blue-solid)' }}
-            >
-              <Plus className="w-4 h-4" />
-              <span>Register first team</span>
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsImportModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold border border-[var(--court-line)] bg-[var(--court-control-bg)] hover:bg-[var(--court-control-hover)] text-[var(--court-ink)]"
+              >
+                <FileSpreadsheet className="w-4 h-4 text-[var(--court-accent-link)]" />
+                <span>Import teams &amp; players</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsCreateModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-white text-xs font-semibold"
+                style={{ backgroundColor: 'var(--drone-blue-solid)' }}
+              >
+                <Plus className="w-4 h-4" />
+                <span>Register first team</span>
+              </button>
+            </div>
           )}
         </div>
       ) : (
@@ -312,7 +359,11 @@ export const TeamsManagementPanel: React.FC = () => {
                   </div>
 
                   <h3 className="text-base font-bold text-[var(--court-ink)] truncate">{team.name}</h3>
-                  <p className="text-xs text-[var(--court-muted)] mt-0.5">Team #{team.id}</p>
+                  <p className="text-xs text-[var(--court-muted)] mt-0.5 tabular-nums">
+                    {(playerCounts[team.id] ?? 0) === 0
+                      ? 'No players loaded'
+                      : `${playerCounts[team.id]} ${playerCounts[team.id] === 1 ? 'player' : 'players'}`}
+                  </p>
                 </div>
 
                 <button
@@ -322,7 +373,12 @@ export const TeamsManagementPanel: React.FC = () => {
                   className="mt-4 inline-flex items-center justify-center gap-1.5 py-2 px-2.5 bg-[var(--court-control-bg)] hover:bg-[var(--court-control-hover)] text-[var(--court-ink)] rounded-lg text-xs font-semibold border border-[var(--court-line)]"
                 >
                   <Users className="w-3.5 h-3.5" />
-                  Manage players
+                  <span>Manage players</span>
+                  {(playerCounts[team.id] ?? 0) > 0 && (
+                    <span className="ml-0.5 rounded-full bg-[var(--court-surface)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--court-muted)] tabular-nums">
+                      {playerCounts[team.id]}
+                    </span>
+                  )}
                 </button>
 
                 <div className="mt-3 pt-3 border-t border-[var(--court-line-soft)] flex items-center gap-1.5">
@@ -374,7 +430,23 @@ export const TeamsManagementPanel: React.FC = () => {
         </div>
       )}
 
-      {rosterTeam && <TeamRosterDialog team={rosterTeam} onClose={() => setRosterTeam(null)} />}
+      {rosterTeam && (
+        <TeamRosterDialog
+          team={rosterTeam}
+          onClose={() => setRosterTeam(null)}
+          onRosterChange={(count) =>
+            setPlayerCounts((current) => ({ ...current, [rosterTeam.id]: count }))
+          }
+        />
+      )}
+
+      {isImportModalOpen && (
+        <ImportRostersModal
+          existingTeams={teams}
+          onClose={() => setIsImportModalOpen(false)}
+          onImported={handleRostersImported}
+        />
+      )}
 
       {/* Create Team Modal */}
       {isCreateModalOpen && (

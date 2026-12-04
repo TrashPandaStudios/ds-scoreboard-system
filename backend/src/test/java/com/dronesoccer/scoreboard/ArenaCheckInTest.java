@@ -2,6 +2,7 @@ package com.dronesoccer.scoreboard;
 
 import com.dronesoccer.scoreboard.controller.ArenaCheckInRestController;
 import com.dronesoccer.scoreboard.controller.ArenaCheckInRestController.CheckInRequest;
+import com.dronesoccer.scoreboard.controller.ArenaCheckInRestController.PlayerRequest;
 import com.dronesoccer.scoreboard.controller.ArenaCheckInRestController.StrikerRequest;
 import com.dronesoccer.scoreboard.engine.ArenaManagerService;
 import com.dronesoccer.scoreboard.engine.ArenaMatchEngine;
@@ -117,6 +118,31 @@ class ArenaCheckInTest {
                 new StrikerRequest(token, blue.version(), blueIds.get(2)));
         assertEquals(blueIds.get(2), updated.blue().lineup().strikerId());
         assertTrue(arena.isTimerRunning());
+    }
+
+    @Test
+    void addsAMemberToTheSelectedTeamAndAcceptsThemInItsLineup() {
+        TeamPlayerDTO added = new TeamPlayerDTO(UUID.randomUUID(), "New Pilot");
+        when(rosters.addPlayerForTeam("Blue Comets", added.name())).thenReturn(added);
+        assertEquals(added, controller.addPlayer(1L, Side.BLUE, new PlayerRequest(token, added.name())));
+        assertNull(arena.getCheckIn().blue().lineup());
+
+        when(rosters.getPlayersForTeam("Blue Comets")).thenReturn(List.of(added));
+        var request = new CheckInRequest(token, null, List.of(added.id()), added.id());
+        assertRejected(400, () -> controller.checkInTeam(1L, Side.RED, request));
+        var lineup = controller.checkInTeam(1L, Side.BLUE, request).blue().lineup();
+        assertEquals(List.of(added), lineup.players());
+        assertEquals(added.id(), lineup.strikerId());
+    }
+
+    @Test
+    void rejectsAddingAMemberForAStaleOrStartedMatch() {
+        arena.loadMatchDirect("New Red", "New Blue", "M-102", "Tournament");
+        assertRejected(409, () -> controller.addPlayer(1L, Side.RED, new PlayerRequest(token, "Late Pilot")));
+        command(START_TIMER);
+        UUID startedToken = arena.getCheckIn().matchToken();
+        assertRejected(409, () -> controller.addPlayer(1L, Side.RED, new PlayerRequest(startedToken, "Late Pilot")));
+        verify(rosters, never()).addPlayerForTeam(anyString(), anyString());
     }
 
     @Test
