@@ -416,3 +416,17 @@ export interface PreloadResultDTO {
   scheduledMatches: ScheduledMatch[];
   message: string;
 }
+
+export interface ScorekeeperDevice {
+  deviceId: string;
+  label: string;
+  arenaId: number | null;
+  arenaName: string | null;
+  teamSide: 'RED' | 'BLUE' | null;
+  online: boolean;
+  rssi: number | null;
+  ipAddress: string | null;
+  firmwareVersion: string | null;
+  lastSeenEpochMs: number | null;
+  identifying: boolean;
+}

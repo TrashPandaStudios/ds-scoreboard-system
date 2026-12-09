@@ -1,0 +1,7 @@
+{
+  "wifi_ssid": "YOUR_2.4GHZ_WIFI_NAME",
+  "wifi_password": "YOUR_WIFI_PASSWORD",
+  "server_host": "auto",
+  "server_port": 8089,
+  "rotate_180": false
+}

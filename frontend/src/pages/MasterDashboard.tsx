@@ -13,12 +13,14 @@ import { AddArenaModal } from '../components/dashboard/AddArenaModal';
 import { DeleteArenaConfirmModal } from '../components/dashboard/DeleteArenaConfirmModal';
 import { PreloadScheduleModal } from '../components/dashboard/PreloadScheduleModal';
 import { TeamsManagementPanel } from '../components/dashboard/TeamsManagementPanel';
+import { ClickersManagementPanel } from '../components/dashboard/ClickersManagementPanel';
 import {
   MatchRecord,
   ScheduledMatch,
   SponsorItem,
   ArenaSummary,
   PublicPortalSystemStatus,
+  ScorekeeperDevice,
 } from '../types/scoreboard';
 import {
   AlertOctagon,
@@ -40,19 +42,28 @@ export const MasterDashboard: React.FC = () => {
 
   const [matches, setMatches] = useState<MatchRecord[]>([]);
   const [queue, setQueue] = useState<ScheduledMatch[]>([]);
+  const [devices, setDevices] = useState<ScorekeeperDevice[]>([]);
   const [selectedObsArenaId, setSelectedObsArenaId] = useState<number | null>(null);
   const [isIntermissionModalOpen, setIsIntermissionModalOpen] = useState(false);
   const [isAddArenaModalOpen, setIsAddArenaModalOpen] = useState(false);
   const [isPreloadModalOpen, setIsPreloadModalOpen] = useState(false);
   const [arenaToDelete, setArenaToDelete] = useState<ArenaSummary | null>(null);
   const [searchParams] = useSearchParams();
-  const [activeTab, setActiveTab] = useState<'TELEMETRY' | 'HISTORY' | 'QUEUE' | 'SPONSORS' | 'TEAMS'>(
-    searchParams.get('tab') === 'teams' ? 'TEAMS' : 'TELEMETRY'
+  const initialTabParam = searchParams.get('tab');
+  const [activeTab, setActiveTab] = useState<'TELEMETRY' | 'HISTORY' | 'QUEUE' | 'SPONSORS' | 'TEAMS' | 'CLICKERS'>(
+    initialTabParam === 'teams' ? 'TEAMS' : initialTabParam === 'clickers' ? 'CLICKERS' : 'TELEMETRY'
   );
   const [publicPortalStatus, setPublicPortalStatus] = useState<PublicPortalSystemStatus | null>(null);
   const [copiedPublicUrl, setCopiedPublicUrl] = useState(false);
 
   const nextArenaId = arenaSummaries.reduce((max, a) => Math.max(max, a.arenaId), 0) + 1;
+
+  const fetchDevices = () => {
+    fetch('/api/devices', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => setDevices(data))
+      .catch(() => {});
+  };
 
   const fetchAllData = () => {
     fetch('/api/matches')
@@ -74,6 +85,8 @@ export const MasterDashboard: React.FC = () => {
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => data && setPublicPortalStatus(data))
       .catch(() => {});
+
+    fetchDevices();
   };
 
   useEffect(() => {
@@ -318,6 +331,7 @@ export const MasterDashboard: React.FC = () => {
               { id: 'QUEUE', label: 'Match queue', count: queue.length },
               { id: 'SPONSORS', label: 'Sponsors', count: sponsors.length },
               { id: 'TEAMS', label: 'Teams' },
+              { id: 'CLICKERS', label: 'Clickers', count: devices.filter((d) => d.online).length },
             ] as const
           ).map((tab) => {
             const active = activeTab === tab.id;
@@ -408,6 +422,16 @@ export const MasterDashboard: React.FC = () => {
 
         {/* Tab 5: Teams */}
         {activeTab === 'TEAMS' && <TeamsManagementPanel />}
+
+        {/* Tab 6: Wireless Scorekeeper Clickers */}
+        {activeTab === 'CLICKERS' && (
+          <ClickersManagementPanel
+            arenas={sortedArenas}
+            devices={devices}
+            onRefresh={fetchDevices}
+            onAddArena={() => setIsAddArenaModalOpen(true)}
+          />
+        )}
       </main>
 
       {/* Modals */}

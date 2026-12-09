@@ -10,6 +10,8 @@ services:
       - "8089:8080"
       # Dedicated Read-Only Public Spectator Portal (local preview / LAN share)
       - "8090:8081"
+      # Wireless Scorekeeper Clicker UDP Auto-Discovery Beacon
+      - "45678:45678/udp"
     environment:
       - SERVER_PORT=8080
       - PUBLIC_ENABLED=true
@@ -25,6 +27,10 @@ services:
       - SERIAL_PORT=/dev/ttyUSB0
       - SERIAL_BAUD_RATE=9600
       - SERIAL_PULSE_MS=800
+      - DISCOVERY_ENABLED=true
+      - DISCOVERY_UDP_PORT=45678
+      - DISCOVERY_ADVERTISE_PORT=8089
+      - DISCOVERY_ADVERTISE_HOST=${DISCOVERY_ADVERTISE_HOST:-}
       - TZ=UTC
     volumes:
       # Persistent SQLite storage

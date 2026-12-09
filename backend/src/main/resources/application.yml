@@ -24,6 +24,12 @@ scoreboard:
     port: ${SERIAL_PORT:/dev/ttyUSB0}
     baud-rate: ${SERIAL_BAUD_RATE:9600}
     pulse-ms: ${SERIAL_PULSE_MS:800}
+  discovery:
+    enabled: ${DISCOVERY_ENABLED:true}
+    udp-port: ${DISCOVERY_UDP_PORT:45678}
+    advertise-port: ${DISCOVERY_ADVERTISE_PORT:${server.port:8080}}
+    advertise-host: ${DISCOVERY_ADVERTISE_HOST:}
+    interval-ms: ${DISCOVERY_INTERVAL_MS:2000}
   public-portal:
     enabled: ${PUBLIC_ENABLED:true}
     port: ${PUBLIC_PORT:8081}
