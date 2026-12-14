@@ -6,6 +6,7 @@ import { HeaderNav } from '../components/common/HeaderNav';
 import { ArenaTelemetryCard } from '../components/dashboard/ArenaTelemetryCard';
 import { ObsLinksModal } from '../components/dashboard/ObsLinksModal';
 import { MatchHistoryTable } from '../components/dashboard/MatchHistoryTable';
+import { TopScorersPanel } from '../components/dashboard/TopScorersPanel';
 import { ScheduleQueueManager } from '../components/dashboard/ScheduleQueueManager';
 import { SponsorConfigPanel } from '../components/dashboard/SponsorConfigPanel';
 import { AdminIntermissionModal } from '../components/dashboard/AdminIntermissionModal';
@@ -50,7 +51,8 @@ export const MasterDashboard: React.FC = () => {
   const [arenaToDelete, setArenaToDelete] = useState<ArenaSummary | null>(null);
   const [searchParams] = useSearchParams();
   const initialTabParam = searchParams.get('tab');
-  const [activeTab, setActiveTab] = useState<'TELEMETRY' | 'HISTORY' | 'QUEUE' | 'SPONSORS' | 'TEAMS' | 'CLICKERS'>(
+  const [activeTab, setActiveTab] = useState<'TELEMETRY' | 'HISTORY' | 'SCORERS' | 'QUEUE' | 'SPONSORS' | 'TEAMS' | 'CLICKERS'>(
+    initialTabParam === 'top-scorers' ? 'SCORERS' :
     initialTabParam === 'teams' ? 'TEAMS' : initialTabParam === 'clickers' ? 'CLICKERS' : 'TELEMETRY'
   );
   const [publicPortalStatus, setPublicPortalStatus] = useState<PublicPortalSystemStatus | null>(null);
@@ -328,6 +330,7 @@ export const MasterDashboard: React.FC = () => {
             [
               { id: 'TELEMETRY', label: 'Live cages', count: sortedArenas.length },
               { id: 'HISTORY', label: 'Match history', count: matches.length },
+              { id: 'SCORERS', label: 'Top scorers' },
               { id: 'QUEUE', label: 'Match queue', count: queue.length },
               { id: 'SPONSORS', label: 'Sponsors', count: sponsors.length },
               { id: 'TEAMS', label: 'Teams' },
@@ -339,8 +342,9 @@ export const MasterDashboard: React.FC = () => {
               <button
                 key={tab.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setActiveTab(tab.id)}
-                className={`py-2.5 border-b-2 text-sm font-semibold whitespace-nowrap inline-flex items-center gap-2 -mb-px transition-colors ${
+                className={`py-2.5 border-b-2 text-sm font-semibold whitespace-nowrap inline-flex items-center gap-2 transition-colors ${
                   active
                     ? 'border-[var(--court-ink)] text-[var(--court-ink)]'
                     : 'border-transparent text-[var(--court-muted)] hover:text-[var(--court-ink-secondary)]'
@@ -370,7 +374,7 @@ export const MasterDashboard: React.FC = () => {
           })}
         </nav>
 
-        {/* Tab 1: Live Cages Multi-Arena Grid */}
+        {/* Live cages */}
         {activeTab === 'TELEMETRY' && (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {sortedArenas.map((arena) => (
@@ -394,10 +398,11 @@ export const MasterDashboard: React.FC = () => {
           </div>
         )}
 
-        {/* Tab 2: Match History */}
+        {/* Match history and scoring */}
         {activeTab === 'HISTORY' && <MatchHistoryTable matches={matches} onRefresh={fetchAllData} />}
+        {activeTab === 'SCORERS' && <TopScorersPanel latestMatchId={matches[0]?.id} />}
 
-        {/* Tab 3: Match Queue */}
+        {/* Match queue */}
         {activeTab === 'QUEUE' && (
           <ScheduleQueueManager
             queue={queue}
@@ -410,7 +415,7 @@ export const MasterDashboard: React.FC = () => {
           />
         )}
 
-        {/* Tab 4: Sponsors */}
+        {/* Sponsors */}
         {activeTab === 'SPONSORS' && (
           <SponsorConfigPanel
             sponsors={sponsors}
@@ -420,10 +425,10 @@ export const MasterDashboard: React.FC = () => {
           />
         )}
 
-        {/* Tab 5: Teams */}
+        {/* Teams */}
         {activeTab === 'TEAMS' && <TeamsManagementPanel />}
 
-        {/* Tab 6: Wireless Scorekeeper Clickers */}
+        {/* Wireless scorekeeper clickers */}
         {activeTab === 'CLICKERS' && (
           <ClickersManagementPanel
             arenas={sortedArenas}

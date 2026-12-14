@@ -370,6 +370,32 @@ export interface MatchRecord {
   }[];
 }
 
+export interface TopScorer {
+  playerId: string;
+  playerName: string;
+  goals: number;
+  matches: {
+    matchId: number;
+    matchNumber: string;
+    arenaId: number | null;
+    tournamentName: string;
+    playedAt: string | null;
+    opponent: string;
+    goals: number;
+  }[];
+}
+
+export interface TopScorersReport {
+  tournaments: string[];
+  teams: {
+    name: string;
+    logoUrl: string | null;
+    matchesPlayed: number;
+    creditedGoals: number;
+    leaders: TopScorer[];
+  }[];
+}
+
 export interface AuditLogEntry {
   id: number;
   arenaId: number;
@@ -425,6 +451,8 @@ export interface ScorekeeperDevice {
   teamSide: 'RED' | 'BLUE' | null;
   online: boolean;
   rssi: number | null;
+  batteryPercent: number | null;
+  batteryVoltage: number | null;
   ipAddress: string | null;
   firmwareVersion: string | null;
   lastSeenEpochMs: number | null;

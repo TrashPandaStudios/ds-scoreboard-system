@@ -54,6 +54,7 @@ Built with **Java 17 / Spring Boot 3**, **Spring WebSocket (STOMP)**, embedded *
 - OBS Discovery Hub with copyable URLs, resolution badges, and live previews.
 - Match History & Auditing table with granular set-by-set breakdown and CSV export.
 - Expand a saved match to view its audit log. Goal entries credit the striker assigned when the referee recorded the goal. Score corrections that remove a credited goal also record whose credit was removed.
+- Open **Top scorers** (`/master?tab=top-scorers`) for each team's leading players across completed matches. Select a tournament to recalculate the leaders for that event. Expand any leader, including tied players, to see their goals by match and opponent. Totals include score corrections and exclude goals without a recorded player.
 - Tournament Match Queuing & Arena assignment.
 - Use **Teams → Import players** (or **Tournament check-in → Import players**) to bulk-load player names across teams before check-in from a CSV/TSV file or pasted spreadsheet (`Team, Player` or `Team, Player 1, Player 2, ...`), with automatic team registration, duplicate skipping, and an optional replace-roster toggle.
 - Use **Teams → Manage players** to add players one by one, paste a multi-line player list, or rename and remove players for manually registered and schedule-imported teams.
@@ -176,6 +177,7 @@ Vite dev server runs on `http://localhost:3000` and automatically proxies `/api`
 | `POST` | `/api/arenas/emergency-pause` | Emergency pause all cages |
 | `POST` | `/api/arenas/emergency-resume` | Resume all cages |
 | `GET` | `/api/matches` | Get historical match records |
+| `GET` | `/api/matches/top-scorers` | Staff only. Get each team's leading scorers and their scoring matches. Use `?tournament=Name` for one tournament or `?tournament=` for matches without a tournament. |
 | `GET` | `/api/matches/audit-logs` | Get event audit log |
 | `GET` | `/api/matches/{id}/audit-logs` | Get the audit log for a saved match |
 | `GET` / `POST` | `/api/queue` | Manage scheduled match queue |

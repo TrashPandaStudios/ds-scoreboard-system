@@ -13,6 +13,8 @@ public class DeviceSyncRequest {
     private Integer rssi;
     private String ipAddress;
     private String firmwareVersion;
+    private Integer batteryPercent;
+    private Double batteryVoltage;
     private Long requestedArenaId;
     private String requestedSide;
 }

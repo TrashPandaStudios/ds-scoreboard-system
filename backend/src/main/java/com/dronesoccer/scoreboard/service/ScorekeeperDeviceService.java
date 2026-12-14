@@ -34,6 +34,8 @@ public class ScorekeeperDeviceService {
     private static final class RuntimeTelemetry {
         volatile long lastSeenEpochMs;
         volatile Integer rssi;
+        volatile Integer batteryPercent;
+        volatile Double batteryVoltage;
         volatile String ipAddress;
         volatile String firmwareVersion;
         volatile long identifyUntilEpochMs;
@@ -238,6 +240,12 @@ public class ScorekeeperDeviceService {
             if (request.getRssi() != null) {
                 rt.rssi = request.getRssi();
             }
+            if (request.getBatteryPercent() != null) {
+                rt.batteryPercent = Math.max(0, Math.min(100, request.getBatteryPercent()));
+            }
+            if (request.getBatteryVoltage() != null && request.getBatteryVoltage() >= 0.0) {
+                rt.batteryVoltage = Math.round(request.getBatteryVoltage() * 100.0) / 100.0;
+            }
             if (hasText(request.getFirmwareVersion())) {
                 rt.firmwareVersion = request.getFirmwareVersion().trim();
             }
@@ -311,6 +319,8 @@ public class ScorekeeperDeviceService {
                 .teamSide(device.getTeamSide())
                 .online(online)
                 .rssi(rt != null ? rt.rssi : null)
+                .batteryPercent(rt != null ? rt.batteryPercent : null)
+                .batteryVoltage(rt != null ? rt.batteryVoltage : null)
                 .ipAddress(rt != null ? rt.ipAddress : null)
                 .firmwareVersion(rt != null ? rt.firmwareVersion : null)
                 .lastSeenEpochMs(rt != null && rt.lastSeenEpochMs > 0 ? rt.lastSeenEpochMs : null)

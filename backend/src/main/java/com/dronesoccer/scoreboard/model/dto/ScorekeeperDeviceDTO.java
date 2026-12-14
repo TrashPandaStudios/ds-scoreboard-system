@@ -17,6 +17,8 @@ public class ScorekeeperDeviceDTO {
     private String teamSide;
     private boolean online;
     private Integer rssi;
+    private Integer batteryPercent;
+    private Double batteryVoltage;
     private String ipAddress;
     private String firmwareVersion;
     private Long lastSeenEpochMs;

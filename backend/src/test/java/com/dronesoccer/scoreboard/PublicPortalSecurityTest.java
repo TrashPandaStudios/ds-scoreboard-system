@@ -120,6 +120,7 @@ class PublicPortalSecurityTest {
         String[] blockedPaths = {
                 "/api/matches/audit-logs",
                 "/api/matches/42/audit-logs",
+                "/api/matches/top-scorers",
                 "/api/arenas/hardware/status",
                 "/api/arenas/config/intermission",
                 "/api/arenas/1/check-in",

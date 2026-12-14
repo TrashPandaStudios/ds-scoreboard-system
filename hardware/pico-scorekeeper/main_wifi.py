@@ -28,7 +28,7 @@ Wiring (Pico W seated in breadboard Rows 1-20, USB port at top):
     CONFIG     -> GP14 (Pin 19 / Row 19 Left, optional)
 """
 
-from machine import I2C, Pin
+from machine import ADC, I2C, Pin
 import json
 import network
 import socket
@@ -42,15 +42,33 @@ DEFAULT_CONFIG = {
     "server_host": "auto",
     "server_port": 8089,
     "rotate_180": False,
+    "battery_divider_ratio": 2.0,
 }
 
-FIRMWARE_VERSION = "1.2"
+FIRMWARE_VERSION = "1.3"
 CONFIG_FILE = "config.json"
 DISCOVERY_UDP_PORT = 45678
 DEBOUNCE_MS = 180
 POLL_INTERVAL_MS = 400
+BATTERY_SAMPLE_MS = 2000
 HTTP_TIMEOUT_S = 1.5
 REDISCOVER_AFTER_FAILS = 6
+
+# 18650 Li-ion discharge curve: (voltage, percent)
+BATTERY_CURVE = (
+    (4.20, 100),
+    (4.06, 90),
+    (3.96, 80),
+    (3.86, 70),
+    (3.78, 60),
+    (3.72, 50),
+    (3.67, 40),
+    (3.62, 30),
+    (3.55, 20),
+    (3.45, 10),
+    (3.32, 5),
+    (3.20, 0),
+)
 
 
 def load_config():
@@ -75,9 +93,11 @@ CONFIGURED_HOST = str(cfg.get("server_host", "auto")).strip()
 SERVER_HOST = "" if CONFIGURED_HOST.lower() in ("", "auto") else CONFIGURED_HOST
 SERVER_PORT = int(cfg.get("server_port", 8089))
 ROTATE_OLED_180 = bool(cfg.get("rotate_180", False))
+BATTERY_DIVIDER_RATIO = float(cfg.get("battery_divider_ratio", 2.0))
 
 # --- Hardware Setup ---
 status_led = Pin("LED", Pin.OUT)
+battery_adc = ADC(Pin(26))
 i2c = I2C(0, scl=Pin(5), sda=Pin(4), freq=400_000)
 
 oled = None
@@ -120,7 +140,10 @@ status_tag = "WIFI"
 cmd_seq = 0
 led_off_at_ms = 0
 last_poll_ms = 0
+last_battery_ms = -BATTERY_SAMPLE_MS
 consecutive_sync_fails = 0
+battery_voltage = None
+battery_percent = None
 
 last_btn_state = {name: 1 for name in BUTTONS}
 last_btn_ms = {name: 0 for name in BUTTONS}
@@ -152,6 +175,58 @@ def get_ip():
         return wlan.ifconfig()[0]
     except Exception:
         return ""
+
+
+def voltage_to_percent(volts):
+    if volts >= BATTERY_CURVE[0][0]:
+        return 100
+    if volts <= BATTERY_CURVE[-1][0]:
+        return 0
+    for idx in range(len(BATTERY_CURVE) - 1):
+        v_hi, p_hi = BATTERY_CURVE[idx]
+        v_lo, p_lo = BATTERY_CURVE[idx + 1]
+        if v_lo <= volts <= v_hi:
+            frac = (volts - v_lo) / (v_hi - v_lo)
+            return int(round(p_lo + frac * (p_hi - p_lo)))
+    return 0
+
+
+def sample_battery():
+    """Read 18650 voltage on GP26 through the 100k/100k divider (8-sample average)."""
+    global battery_voltage, battery_percent
+    total = 0
+    for _ in range(8):
+        total += battery_adc.read_u16()
+    raw_v = (total / 8.0) * (3.3 / 65535.0) * BATTERY_DIVIDER_RATIO
+
+    # Ignore open/unwired divider (< 1.0 V) so USB-only units don't show a false 0%
+    if raw_v < 1.0:
+        changed = battery_percent is not None
+        battery_voltage = None
+        battery_percent = None
+        return changed
+
+    if battery_voltage is None:
+        smoothed = raw_v
+    else:
+        smoothed = battery_voltage * 0.7 + raw_v * 0.3
+
+    new_v = round(smoothed, 2)
+    new_pct = voltage_to_percent(smoothed)
+    changed = (new_pct != battery_percent) or (battery_voltage is None) or (abs(new_v - battery_voltage) >= 0.03)
+    battery_voltage = new_v
+    battery_percent = new_pct
+    return changed
+
+
+def draw_battery_icon(x, y, pct, fg=0, bg=1):
+    """Draw a compact 14x7 battery glyph inside the inverted top status bar."""
+    oled.rect(x, y, 12, 7, fg)
+    oled.fill_rect(x + 12, y + 2, 2, 3, fg)
+    oled.fill_rect(x + 1, y + 1, 10, 5, bg)
+    fill_w = max(0, min(8, int((pct * 8 + 50) // 100)))
+    if fill_w > 0:
+        oled.fill_rect(x + 2, y + 2, fill_w, 3, fg)
 
 
 def show_boot_message(line1, line2="", line3=""):
@@ -202,9 +277,13 @@ def render_oled():
         oled.fill_rect(0, 0, 128, 12, 1)
         oled.text("UNASSIGNED", 3, 2, 0)
         oled.text(status_tag, 125 - len(status_tag) * 8, 2, 0)
-        draw_centered_big(device_id, 0, 128, 20, max_scale=2)
-        lbl = device_label[:16]
-        oled.text(lbl, max(0, (128 - len(lbl) * 8) // 2), 42, 1)
+        draw_centered_big(device_id, 0, 128, 18, max_scale=2)
+        if battery_percent is not None and battery_voltage is not None:
+            bat_line = "BAT {:d}% {:.2f}V".format(battery_percent, battery_voltage)
+            oled.text(bat_line[:16], max(0, (128 - len(bat_line[:16]) * 8) // 2), 40, 1)
+        else:
+            lbl = device_label[:16]
+            oled.text(lbl, max(0, (128 - len(lbl) * 8) // 2), 40, 1)
         ip_str = get_ip()[:16]
         oled.text(ip_str, max(0, (128 - len(ip_str) * 8) // 2), 54, 1)
         oled.show()
@@ -213,7 +292,13 @@ def render_oled():
     oled.fill_rect(0, 0, 128, 12, 1)
     left_label = "A{} {}".format(arena_id, team_side)
     oled.text(left_label, 3, 2, 0)
-    oled.text(status_tag, 125 - len(status_tag) * 8, 2, 0)
+    if status_tag == "OK" and battery_percent is not None:
+        pct_str = "{}%".format(battery_percent)
+        pct_x = 126 - len(pct_str) * 8
+        draw_battery_icon(pct_x - 16, 2, battery_percent, fg=0, bg=1)
+        oled.text(pct_str, pct_x, 2, 0)
+    else:
+        oled.text(status_tag, 125 - len(status_tag) * 8, 2, 0)
 
     oled.vline(64, 13, 51, 1)
     oled.text("SCORE", 12, 16, 1)
@@ -457,6 +542,10 @@ def sync_with_server(requested_arena_id=None, requested_side=None):
         "ipAddress": get_ip(),
         "firmwareVersion": FIRMWARE_VERSION,
     }
+    if battery_percent is not None:
+        payload["batteryPercent"] = battery_percent
+    if battery_voltage is not None:
+        payload["batteryVoltage"] = battery_voltage
     if requested_arena_id is not None:
         payload["requestedArenaId"] = requested_arena_id
     if requested_side is not None:
@@ -545,11 +634,18 @@ elif not connect_wifi(max_wait_s=22):
 if not SERVER_HOST:
     discover_server(listen_ms=3000, show_ui=True)
 
+sample_battery()
+last_battery_ms = time.ticks_ms()
 render_oled()
 sync_with_server()
 
 while True:
     now = time.ticks_ms()
+
+    if time.ticks_diff(now, last_battery_ms) >= BATTERY_SAMPLE_MS:
+        last_battery_ms = now
+        if sample_battery() and not identify_active:
+            render_oled()
 
     if identify_active:
         if time.ticks_diff(now, last_identify_blink_ms) >= 250:

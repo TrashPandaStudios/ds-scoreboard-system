@@ -83,7 +83,11 @@ class ScorekeeperDeviceTest {
                 .build());
         when(arenaManagerService.findArena(2L)).thenReturn(engine);
 
-        service.syncDevice("4f2a1c", DeviceSyncRequest.builder().rssi(-62).build(), "192.168.1.50");
+        service.syncDevice("4f2a1c", DeviceSyncRequest.builder()
+                .rssi(-62)
+                .batteryPercent(84)
+                .batteryVoltage(3.984)
+                .build(), "192.168.1.50");
 
         mockMvc.perform(put("/api/devices/4F2A1C")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -92,7 +96,9 @@ class ScorekeeperDeviceTest {
                 .andExpect(jsonPath("$.label").value("Clicker #04"))
                 .andExpect(jsonPath("$.arenaId").value(2))
                 .andExpect(jsonPath("$.teamSide").value("BLUE"))
-                .andExpect(jsonPath("$.online").value(true));
+                .andExpect(jsonPath("$.online").value(true))
+                .andExpect(jsonPath("$.batteryPercent").value(84))
+                .andExpect(jsonPath("$.batteryVoltage").value(3.98));
 
         mockMvc.perform(post("/api/devices/4F2A1C/command")
                         .contentType(MediaType.APPLICATION_JSON)

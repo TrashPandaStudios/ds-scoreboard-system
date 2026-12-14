@@ -14,6 +14,10 @@ import {
   Unlink,
   AlertCircle,
   Plus,
+  BatteryFull,
+  BatteryMedium,
+  BatteryLow,
+  BatteryWarning,
 } from 'lucide-react';
 
 interface ClickersManagementPanelProps {
@@ -39,6 +43,26 @@ function getSignalInfo(rssi: number | null, online: boolean): { label: string; c
   return { label: `${rssi} dBm`, color: 'var(--drone-red-solid)' };
 }
 
+function getBatteryInfo(percent: number | null, voltage: number | null): {
+  label: string;
+  color: string;
+  title: string;
+  level: 'full' | 'medium' | 'low' | 'critical';
+} | null {
+  if (percent == null) return null;
+  const voltSuffix = voltage != null ? ` (${voltage.toFixed(2)} V)` : '';
+  if (percent >= 60) {
+    return { label: `${percent}%`, color: 'var(--signal-live)', title: `Battery ${percent}%${voltSuffix}`, level: 'full' };
+  }
+  if (percent >= 25) {
+    return { label: `${percent}%`, color: 'var(--signal-amber)', title: `Battery ${percent}%${voltSuffix}`, level: 'medium' };
+  }
+  if (percent >= 15) {
+    return { label: `${percent}%`, color: 'var(--drone-red-solid)', title: `Low battery: ${percent}%${voltSuffix}`, level: 'low' };
+  }
+  return { label: `${percent}%`, color: 'var(--drone-red-solid)', title: `Critical battery: ${percent}%${voltSuffix}`, level: 'critical' };
+}
+
 export const ClickersManagementPanel: React.FC<ClickersManagementPanelProps> = ({
   arenas,
   devices,
@@ -59,6 +83,9 @@ export const ClickersManagementPanel: React.FC<ClickersManagementPanelProps> = (
   }, []);
 
   const onlineCount = devices.filter((d) => d.online).length;
+  const lowBatteryDevices = devices.filter(
+    (d) => d.online && d.batteryPercent != null && d.batteryPercent <= 20
+  );
 
   const pickSuggestedSide = (arenaId: number, currentDeviceId: string): 'RED' | 'BLUE' => {
     const others = devices.filter((d) => d.deviceId !== currentDeviceId && d.arenaId === arenaId);
@@ -308,6 +335,15 @@ export const ClickersManagementPanel: React.FC<ClickersManagementPanelProps> = (
           </div>
         )}
 
+        {lowBatteryDevices.length > 0 && (
+          <div className="px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 border border-[var(--signal-amber)] bg-[var(--court-control-bg)] text-[var(--court-ink)]">
+            <BatteryWarning className="w-4 h-4 shrink-0" style={{ color: 'var(--drone-red-solid)' }} />
+            <span>
+              Low battery on {lowBatteryDevices.map((d) => `${d.label} (${d.batteryPercent}%)`).join(', ')}.
+            </span>
+          </div>
+        )}
+
         {errorMessage && (
           <div className="px-3 py-2 rounded-lg text-xs font-medium flex items-center gap-2 border border-[var(--drone-red-solid)] text-[var(--drone-red-solid)] bg-[var(--court-control-bg)]">
             <AlertCircle className="w-4 h-4 shrink-0" />
@@ -330,6 +366,7 @@ export const ClickersManagementPanel: React.FC<ClickersManagementPanelProps> = (
         <div className="grid grid-cols-1 gap-3">
           {devices.map((device) => {
             const signal = getSignalInfo(device.rssi, device.online);
+            const battery = getBatteryInfo(device.batteryPercent, device.batteryVoltage);
             const isBusy = busyDeviceId === device.deviceId;
             const isEditing = editingId === device.deviceId;
 
@@ -407,6 +444,24 @@ export const ClickersManagementPanel: React.FC<ClickersManagementPanelProps> = (
                         {device.online ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
                         {signal.label}
                       </span>
+                      {battery && (
+                        <span
+                          className="inline-flex items-center gap-1 font-semibold"
+                          style={{ color: battery.color }}
+                          title={battery.title}
+                        >
+                          {battery.level === 'full' ? (
+                            <BatteryFull className="w-3.5 h-3.5" />
+                          ) : battery.level === 'medium' ? (
+                            <BatteryMedium className="w-3.5 h-3.5" />
+                          ) : battery.level === 'low' ? (
+                            <BatteryLow className="w-3.5 h-3.5" />
+                          ) : (
+                            <BatteryWarning className="w-3.5 h-3.5" />
+                          )}
+                          {battery.label}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>

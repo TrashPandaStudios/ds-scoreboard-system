@@ -9,7 +9,7 @@ interface AddArenaModalProps {
 }
 
 const DURATION_PRESETS = [
-  { label: '3:00 (FIDA Standard)', seconds: 180 },
+  { label: '3:00 (FAI F9A-B Standard)', seconds: 180 },
   { label: '2:00 (Youth / Blitz)', seconds: 120 },
   { label: '1:30 (Speed Test)', seconds: 90 },
   { label: '5:00 (Extended)', seconds: 300 },
@@ -158,15 +158,15 @@ export const AddArenaModal: React.FC<AddArenaModalProps> = ({
                     style={
                       selected
                         ? {
-                            backgroundColor: 'var(--drone-blue-tint)',
-                            borderColor: 'var(--drone-blue-border)',
-                            color: 'var(--drone-blue-text)',
-                          }
+                          backgroundColor: 'var(--drone-blue-tint)',
+                          borderColor: 'var(--drone-blue-border)',
+                          color: 'var(--drone-blue-text)',
+                        }
                         : {
-                            backgroundColor: 'var(--court-subtle)',
-                            borderColor: 'var(--court-line-soft)',
-                            color: 'var(--court-ink-secondary)',
-                          }
+                          backgroundColor: 'var(--court-subtle)',
+                          borderColor: 'var(--court-line-soft)',
+                          color: 'var(--court-ink-secondary)',
+                        }
                     }
                   >
                     {preset.label}

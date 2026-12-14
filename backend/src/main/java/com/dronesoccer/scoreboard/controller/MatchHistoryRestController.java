@@ -1,9 +1,11 @@
 package com.dronesoccer.scoreboard.controller;
 
+import com.dronesoccer.scoreboard.model.dto.TopScorersDTO;
 import com.dronesoccer.scoreboard.model.entity.AuditLogEntry;
 import com.dronesoccer.scoreboard.model.entity.MatchRecord;
 import com.dronesoccer.scoreboard.repository.AuditLogEntryRepository;
 import com.dronesoccer.scoreboard.repository.MatchRecordRepository;
+import com.dronesoccer.scoreboard.service.TopScorersService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -18,10 +20,16 @@ public class MatchHistoryRestController {
 
     private final MatchRecordRepository matchRecordRepository;
     private final AuditLogEntryRepository auditLogEntryRepository;
+    private final TopScorersService topScorersService;
 
     @GetMapping
     public ResponseEntity<List<MatchRecord>> getAllMatches() {
         return ResponseEntity.ok(matchRecordRepository.findByOrderByCreatedAtDesc());
+    }
+
+    @GetMapping("/top-scorers")
+    public ResponseEntity<TopScorersDTO> getTopScorers(@RequestParam(required = false) String tournament) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(topScorersService.getReport(tournament));
     }
 
     @GetMapping("/{id}")

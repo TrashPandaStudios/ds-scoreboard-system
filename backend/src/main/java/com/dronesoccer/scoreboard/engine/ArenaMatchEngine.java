@@ -3,6 +3,7 @@ package com.dronesoccer.scoreboard.engine;
 import com.dronesoccer.scoreboard.model.dto.*;
 import com.dronesoccer.scoreboard.model.dto.ArenaCheckInDTO.Lineup;
 import com.dronesoccer.scoreboard.model.dto.ArenaCheckInDTO.Side;
+import com.dronesoccer.scoreboard.model.dto.ScoreAudit.StrikerCredit;
 import com.dronesoccer.scoreboard.model.entity.MatchRecord;
 import com.dronesoccer.scoreboard.model.entity.SetRecord;
 import com.dronesoccer.scoreboard.repository.MatchRecordRepository;
@@ -563,11 +564,6 @@ public class ArenaMatchEngine {
         auditService.logEvent(arenaId, currentMatchId, matchAuditKey, event, description,
                 new ScoreAudit(currentSet, side, team, previousScore, score, changes));
     }
-
-    private record StrikerCredit(UUID playerId, String playerName, int goals) {}
-
-    private record ScoreAudit(int setNumber, Side side, String team, int previousScore, int score,
-                              List<StrikerCredit> strikerCredits) {}
 
     public void addPenalty(boolean isRed, int delta) {
         if (isRed) {
