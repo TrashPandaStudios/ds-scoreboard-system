@@ -4,6 +4,7 @@ import { staffRequest } from '../../api/staffRequest';
 import {
   Wifi,
   WifiOff,
+  Usb,
   Radio,
   Sparkles,
   Trash2,
@@ -214,7 +215,7 @@ export const ClickersManagementPanel: React.FC<ClickersManagementPanelProps> = (
           <div>
             <h2 className="text-lg font-extrabold text-[var(--court-ink)] flex items-center gap-2">
               <Radio className="w-5 h-5 text-[var(--court-accent-link)]" />
-              <span>Wireless Scorekeeper Clickers</span>
+              <span>Scorekeeper Clickers</span>
             </h2>
             <p className="text-xs text-[var(--court-muted)] mt-0.5">
               {onlineCount} online · {devices.length} registered — assign each handheld to an arena and team side, or click Identify to flash its OLED.
@@ -358,13 +359,15 @@ export const ClickersManagementPanel: React.FC<ClickersManagementPanelProps> = (
           <Radio className="w-8 h-8 text-[var(--court-muted)] opacity-60" />
           <p className="text-sm font-bold text-[var(--court-ink)]">No scorekeeper clickers connected yet</p>
           <p className="text-xs text-[var(--court-muted)] max-w-md">
-            Power on any Pico W running <code className="font-mono">main_wifi.py</code> pointed at this server.
-            It will auto-register here as Unassigned so you can label it and assign its Arena and Team side.
+            Power on a Wi-Fi clicker or run <code className="font-mono">bridge.py</code> for a USB Pico.
+            New clickers appear here as Unassigned. Choose an arena and team to enable scoring.
           </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-3">
           {devices.map((device) => {
+            const isUsb = device.deviceId.startsWith('USB-');
+            const ConnectionIcon = isUsb ? Usb : device.online ? Wifi : WifiOff;
             const signal = getSignalInfo(device.rssi, device.online);
             const battery = getBatteryInfo(device.batteryPercent, device.batteryVoltage);
             const isBusy = busyDeviceId === device.deviceId;
@@ -439,10 +442,10 @@ export const ClickersManagementPanel: React.FC<ClickersManagementPanelProps> = (
 
                     <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--court-muted)] mt-0.5">
                       <span className="font-mono font-semibold">ID {device.deviceId}</span>
-                      {device.ipAddress && <span>· {device.ipAddress}</span>}
+                      {!isUsb && device.ipAddress && <span>· {device.ipAddress}</span>}
                       <span className="inline-flex items-center gap-1 font-semibold" style={{ color: signal.color }}>
-                        {device.online ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
-                        {signal.label}
+                        <ConnectionIcon className="w-3 h-3" />
+                        {isUsb ? `USB · ${signal.label}` : signal.label}
                       </span>
                       {battery && (
                         <span

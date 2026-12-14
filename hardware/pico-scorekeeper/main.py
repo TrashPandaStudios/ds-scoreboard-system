@@ -1,6 +1,6 @@
-"""Drone Soccer Handheld Scorekeeper - Raspberry Pi Pico W (MicroPython, USB Serial).
+"""Drone Soccer Handheld Scorekeeper - Pico or Pico W (MicroPython, USB serial).
 
-Wiring (Pico W seated in breadboard Rows 1-20, USB port at top):
+Wiring (Pico seated in breadboard Rows 1-20, USB port at top):
   OLED 1.3" SH1106 I2C:
     VCC -> 3V3(OUT) (Pin 36 / Row 5 Right)
     GND -> GND      (Pin 38 / Row 3 Right)
@@ -14,28 +14,31 @@ Wiring (Pico W seated in breadboard Rows 1-20, USB port at top):
     -1 PENALTY -> GP13 (Pin 17 / Row 17 Left)
     CONFIG     -> GP14 (Pin 19 / Row 19 Left, optional)
 
-Behavior:
-  - Boots in standalone TEST mode so you can immediately verify the OLED and all
-    4 buttons in Thonny without connecting to the scoreboard server.
-  - Every button press prints a JSON command line over USB Serial.
-  - As soon as a host bridge sends a JSON state line over USB Serial, the OLED
-    switches to SYNC mode and displays the authoritative Score & Penalties from
-    ds-scoreboard-flash.
+Upload this file and sh1106.py. TEST is local until bridge.py first polls the
+board. After that /master -> Clickers owns the assignment and all counts.
 """
 
-from machine import I2C, Pin
+from machine import I2C, Pin, unique_id
 import json
+import os
 import select
 import sys
 import time
+import ubinascii
 from sh1106 import SH1106_I2C
 
-# --- Default Station Config (change per unit, or use optional CONFIG button) ---
-ARENA_ID = 1
-TEAM_SIDE = "RED"          # "RED" or "BLUE"
-ROTATE_OLED_180 = False    # Set True if you mounted the OLED upside down
+FIRMWARE_VERSION = "usb-1.0"
+DEVICE_ID = "USB-" + ubinascii.hexlify(unique_id()).decode().upper()[-6:]
+# The arena deduplicates commands even across a quick reboot of the Pico.
+BOOT_ID = ubinascii.hexlify(os.urandom(8)).decode()
 DEBOUNCE_MS = 180
 SYNC_TIMEOUT_MS = 4000
+
+try:
+    with open("config.json") as config_file:
+        ROTATE_OLED_180 = bool(json.load(config_file).get("rotate_180", False))
+except (OSError, ValueError, AttributeError):
+    ROTATE_OLED_180 = False
 
 # --- Hardware Setup ---
 try:
@@ -66,18 +69,21 @@ BUTTONS = {
 }
 
 # --- Runtime State ---
-arena_id = ARENA_ID
-team_side = TEAM_SIDE.upper()
+arena_id = 1
+team_side = "RED"
+device_label = "Clicker " + DEVICE_ID[-4:]
 score = 0
 penalties = 0
-phase = "TEST"
-synced = False
-last_sync_ms = 0
+status = "TEST"
+last_response_ms = None
+identify = False
+inverted = False
+last_blink_ms = 0
 cmd_seq = 0
-led_off_at_ms = 0
+led_off_at_ms = None
 
-last_btn_state = {name: 1 for name in BUTTONS}
-last_btn_ms = {name: 0 for name in BUTTONS}
+last_btn_state = {name: pin.value() for name, pin in BUTTONS.items()}
+last_btn_ms = {name: None for name in BUTTONS}
 
 serial_poll = select.poll()
 serial_poll.register(sys.stdin, select.POLLIN)
@@ -90,20 +96,18 @@ def flash_led(duration_ms=90):
     led_off_at_ms = time.ticks_add(time.ticks_ms(), duration_ms)
 
 
-def emit_command(cmd_type):
-    global cmd_seq
-    cmd_seq += 1
-    payload = {
-        "cmd": cmd_type,
-        "arena": arena_id,
-        "side": team_side,
-        "seq": cmd_seq,
-    }
+def send_sync(requested_arena=None, requested_side=None):
+    payload = {"deviceId": DEVICE_ID, "firmwareVersion": FIRMWARE_VERSION}
+    if requested_arena is not None:
+        payload["requestedArenaId"] = requested_arena
+        payload["requestedSide"] = requested_side
     print(json.dumps(payload))
 
 
 def draw_centered_big(text, area_x, area_w, y):
     scale = 3 if len(text) <= 2 else 2
+    if len(text) * 8 * scale > area_w:
+        scale = 1
     text_w = len(text) * 8 * scale
     x = area_x + max(0, (area_w - text_w) // 2)
     oled.text_scaled(text, x, y, scale=scale, color=1)
@@ -112,54 +116,67 @@ def draw_centered_big(text, area_x, area_w, y):
 def render_oled():
     if oled is None:
         return
+    oled.invert(inverted)
     oled.fill(0)
-
-    # Top header bar (inverted white bar with black text)
     oled.fill_rect(0, 0, 128, 12, 1)
-    left_label = "A{} {}".format(arena_id, team_side)
-    right_label = "OK" if synced else "TEST"
-    oled.text(left_label, 3, 2, 0)
-    oled.text(right_label, 125 - len(right_label) * 8, 2, 0)
 
-    # Vertical split between Score (left) and Penalties (right)
+    if identify or arena_id is None:
+        title = "IDENTIFY!" if identify else "UNASSIGNED"
+        oled.text(title, (128 - len(title) * 8) // 2, 2, 0)
+        draw_centered_big(DEVICE_ID[4:], 0, 128, 18)
+        label = device_label[:16]
+        oled.text(label, (128 - len(label) * 8) // 2, 40, 1)
+        line = DEVICE_ID if status == "OK" else status
+        oled.text(line, (128 - len(line) * 8) // 2, 54, 1)
+        oled.show()
+        return
+
+    oled.text("A{} {}".format(arena_id, team_side), 3, 2, 0)
+    oled.text(status, 125 - len(status) * 8, 2, 0)
     oled.vline(64, 13, 51, 1)
-
-    # Column headings
     oled.text("SCORE", 12, 16, 1)
     oled.text("PEN", 84, 16, 1)
-
-    # Large glanceable numbers
     draw_centered_big(str(score), 0, 63, 30)
     draw_centered_big(str(penalties), 65, 63, 30)
-
     oled.show()
 
 
 def handle_button(name):
-    global score, penalties, arena_id, team_side
+    global score, penalties, arena_id, team_side, cmd_seq
 
-    if name == "CONFIG":
-        # Toggle RED <-> BLUE; if wrapping back to RED, advance Arena 1..4
-        if team_side == "RED":
-            team_side = "BLUE"
-        else:
-            team_side = "RED"
-            arena_id = (arena_id % 4) + 1
-        print("INFO: Switched to Arena", arena_id, team_side)
-        flash_led(150)
-        render_oled()
+    if status not in ("TEST", "OK", "NO ARENA"):
         return
 
-    cmd_map = {
-        "SCORE_PLUS": "ADD_{}_SCORE".format(team_side),
-        "SCORE_MINUS": "SUB_{}_SCORE".format(team_side),
-        "PEN_PLUS": "ADD_{}_PENALTY".format(team_side),
-        "PEN_MINUS": "SUB_{}_PENALTY".format(team_side),
-    }
-    emit_command(cmd_map[name])
-    flash_led(90)
+    if name == "CONFIG":
+        if arena_id is None:
+            next_arena, next_side = 1, "RED"
+        elif team_side == "RED":
+            next_arena, next_side = arena_id, "BLUE"
+        else:
+            next_arena, next_side = arena_id % 4 + 1, "RED"
+        if status == "TEST":
+            arena_id, team_side = next_arena, next_side
+            flash_led(150)
+            render_oled()
+        else:
+            send_sync(next_arena, next_side)
+        return
 
-    # Update local counters immediately for standalone hardware testing & snappy feel
+    if status != "TEST":
+        if status == "OK" and arena_id is not None:
+            cmd_seq += 1
+            print(json.dumps({
+                "deviceId": DEVICE_ID,
+                "arenaId": arena_id,
+                "side": team_side,
+                "action": name,
+                "commandId": "{}-{}-{}".format(DEVICE_ID, BOOT_ID, cmd_seq),
+            }))
+        return
+
+    # Standalone presses never go to the server, even if a bridge starts later.
+    print("TEST:", name)
+    flash_led()
     if name == "SCORE_PLUS":
         score += 1
     elif name == "SCORE_MINUS":
@@ -172,34 +189,65 @@ def handle_button(name):
     render_oled()
 
 
+def set_offline(reason):
+    global status, identify, inverted, led_off_at_ms
+    if status != reason:
+        status = reason
+        identify = inverted = False
+        led_off_at_ms = None
+        status_led.value(0)
+        render_oled()
+
+
 def process_serial_line(line):
-    global score, penalties, phase, synced, last_sync_ms
-    line = line.strip()
-    if not line or not line.startswith("{"):
-        return
+    global arena_id, team_side, device_label, score, penalties, status
+    global last_response_ms, identify, inverted
+
     try:
         data = json.loads(line)
     except ValueError:
         return
+    if not isinstance(data, dict):
+        return
 
-    if team_side == "RED":
-        new_score = data.get("r", data.get("redScore", score))
-        new_pen = data.get("rp", data.get("redPenalties", penalties))
-    else:
-        new_score = data.get("b", data.get("blueScore", score))
-        new_pen = data.get("bp", data.get("bluePenalties", penalties))
+    # A poll works even if the bridge missed the boot message. Only a server
+    # response can unlock the buttons or renew the last confirmed state.
+    if data.get("poll"):
+        if status == "TEST":
+            arena_id = team_side = None
+            score = penalties = 0
+            last_response_ms = time.ticks_ms()
+            set_offline("SYNC")
+        send_sync()
+        return
+    if data.get("deviceId") != DEVICE_ID:
+        return
+    if data.get("error"):
+        last_response_ms = time.ticks_ms()
+        set_offline("NO SRV")
+        return
 
-    new_phase = data.get("p", data.get("phase", phase))
-    changed = (not synced) or (new_score != score) or (new_pen != penalties) or (new_phase != phase)
-
-    score = int(new_score)
-    penalties = int(new_pen)
-    phase = str(new_phase)
-    synced = True
-    last_sync_ms = time.ticks_ms()
-
-    if changed:
+    if not isinstance(data.get("assigned"), bool):
+        return
+    arena, side = None, None
+    if data["assigned"]:
+        arena, side = data.get("arenaId"), data.get("side")
+        if not isinstance(arena, int) or arena <= 0 or side not in ("RED", "BLUE"):
+            return
+    if not isinstance(data.get("score"), int) or not isinstance(data.get("penalties"), int):
+        return
+    last_response_ms = time.ticks_ms()
+    new_status = "NO ARENA" if data.get("phase") == "NO_ARENA" else "OK"
+    state = (arena, side, str(data.get("label") or device_label), data["score"],
+             data["penalties"], bool(data.get("identify")), new_status)
+    if state != (arena_id, team_side, device_label, score, penalties, identify, status):
+        arena_id, team_side, device_label, score, penalties, identify, status = state
+        if not identify:
+            inverted = False
+            status_led.value(0)
         render_oled()
+    if data.get("ack") and status == "OK" and arena_id is not None:
+        flash_led(100)
 
 
 def poll_usb_serial():
@@ -212,38 +260,42 @@ def poll_usb_serial():
             process_serial_line(rx_buf)
             rx_buf = ""
         elif ch != "\r":
-            if len(rx_buf) < 256:
+            if len(rx_buf) < 384:
                 rx_buf += ch
 
 
-# --- Boot Screen & Main Loop ---
-flash_led(200)
-render_oled()
-print("READY: Arena {} {} scorekeeper online. Press buttons to test.".format(arena_id, team_side))
-
-while True:
+def tick():
+    global inverted, last_blink_ms, led_off_at_ms
+    poll_usb_serial()
     now = time.ticks_ms()
 
-    # Turn off status LED after blink window
-    if led_off_at_ms and time.ticks_diff(now, led_off_at_ms) >= 0:
+    if last_response_ms is not None and time.ticks_diff(now, last_response_ms) > SYNC_TIMEOUT_MS:
+        set_offline("NO USB")
+
+    if identify:
+        if time.ticks_diff(now, last_blink_ms) >= 250:
+            last_blink_ms = now
+            inverted = not inverted
+            status_led.value(inverted)
+            render_oled()
+    elif led_off_at_ms is not None and time.ticks_diff(now, led_off_at_ms) >= 0:
         status_led.value(0)
-        led_off_at_ms = 0
+        led_off_at_ms = None
 
     # Check button edges (active-low: 1 -> 0)
     for name, pin in BUTTONS.items():
         val = pin.value()
         if last_btn_state[name] == 1 and val == 0:
-            if time.ticks_diff(now, last_btn_ms[name]) >= DEBOUNCE_MS:
+            if last_btn_ms[name] is None or time.ticks_diff(now, last_btn_ms[name]) >= DEBOUNCE_MS:
                 last_btn_ms[name] = now
                 handle_button(name)
         last_btn_state[name] = val
 
-    # Receive live state updates over USB Serial if bridge is running
-    poll_usb_serial()
 
-    # Drop back to TEST indicator if host bridge disconnects
-    if synced and time.ticks_diff(now, last_sync_ms) > SYNC_TIMEOUT_MS:
-        synced = False
-        render_oled()
-
-    time.sleep_ms(10)
+if __name__ == "__main__":
+    flash_led(200)
+    render_oled()
+    print("READY:", DEVICE_ID, "TEST mode until bridge.py connects.")
+    while True:
+        tick()
+        time.sleep_ms(10)

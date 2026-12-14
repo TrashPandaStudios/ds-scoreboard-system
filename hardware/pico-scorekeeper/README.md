@@ -1,38 +1,44 @@
-# Pico W Handheld Scorekeeper Prototype (MicroPython + USB Serial)
+# Pico handheld scorekeepers
 
-Starter firmware and USB Serial bridge for testing a Raspberry Pi Pico W + **1.3" SH1106 I2C OLED (128×64)** + **4 score/penalty buttons** with `ds-scoreboard-flash`.
+Both versions use the **1.3" SH1106 I2C OLED (128×64)** on GP4/GP5. Connect score +/− to GP10/GP11 and penalty +/− to GP12/GP13. Each button connects its GPIO to GND when pressed. Assign every live unit in **`/master` → Clickers**.
 
-## 1. Flash MicroPython on the Pico W (One-Time)
-1. Hold the **BOOTSEL** button on the Pico W while plugging it into your PC via Micro-USB, then release. It appears as a `RPI-RP2` drive.
-2. Open **Thonny** → bottom-right interpreter menu → **Configure interpreter…** → select **MicroPython (Raspberry Pi Pico)** → click **Install or update MicroPython** → pick **Raspberry Pi Pico W** and install.
+| Connection | Board | Files on the board | Host |
+| --- | --- | --- | --- |
+| USB | Pico or Pico W | `main.py`, `sh1106.py` | One `bridge.py` process per serial port |
+| Wi-Fi | Pico W | `main_wifi.py` saved as `main.py`, `sh1106.py`, `setup_portal.py` | Scoreboard server |
 
-## 2. Upload Firmware to the Pico W
-Copy these two files onto the **Raspberry Pi Pico** in Thonny (**File → Save as… → Raspberry Pi Pico**):
-- `sh1106.py`
-- `main.py`
+For a new board, hold **BOOTSEL** while plugging it into USB. In Thonny, select **MicroPython (Raspberry Pi Pico)** and install the firmware matching your board, **Pico** or **Pico W**.
 
-*(For your second Pico W, edit `TEAM_SIDE = "BLUE"` near the top of `main.py` before saving, or tap the optional `CONFIG` button on `GP14`.)*
+## Wired USB setup
 
-## 3. Standalone Breadboard Test (No Server Required)
-Press the **Stop/Restart** button (or green Run button) in Thonny:
-- The 1.3" OLED should light up with **`A1 RED`**, **`TEST`**, **`SCORE 0`**, and **`PEN 0`**.
-- Pressing each of the 4 buttons should blink the Pico W's onboard green LED, update the big numbers on the OLED, and print a JSON line in Thonny's Shell such as:
-  ```json
-  {"cmd": "ADD_RED_SCORE", "arena": 1, "side": "RED", "seq": 1}
-  ```
+1. In Thonny, save [`sh1106.py`](sh1106.py) and [`main.py`](main.py) on the Pico. To flip the OLED, optionally save `{"rotate_180": true}` as `config.json`. When upgrading, use the new `main.py` and [`bridge.py`](bridge.py) together.
+2. Close Thonny and reconnect the Pico with a USB data cable. In **TEST** mode the four buttons update local counters and blink the LED. Those presses never affect a match.
+3. Start the scoreboard. On the computer connected to the Pico, run the following from `hardware/pico-scorekeeper`. Replace `COM4` with the port shown for your board.
 
-## 4. Connect Live to `ds-scoreboard-flash` Over USB
-Close Thonny (so the COM port is free), start your scoreboard server, and run:
+   ```powershell
+   python -m pip install pyserial
+   python -m serial.tools.list_ports -v
+   python bridge.py --port COM4
+   ```
 
-```powershell
-pip install pyserial
-python bridge.py --port COM4 --server http://localhost:8080 --arena 1
-```
-*(Use `--server http://localhost:8089` if running via Docker Compose, and replace `COM4` with your Pico W's port from Device Manager.)*
+   The default is `http://127.0.0.1:8089` for Docker Compose. For a native backend, add `--server http://127.0.0.1:8080`. If the server runs on another computer, use its staff URL. Keep the bridge running.
 
-The OLED header will switch from `TEST` to `OK`, button presses will update the live arena scoreboard immediately, and any edits made in `/arena/1/admin` will sync right back to the Pico W's screen.
+4. Open [Master → Clickers](http://localhost:8089/master?tab=clickers). Create an arena if needed. Find the board by its `USB-XXXXXX` ID, click **Identify** to verify it, and select the arena and **RED** or **BLUE**. The ID follows the board across COM ports. The old `--arena` argument is ignored.
+5. Check that the OLED shows the correct arena, color and **OK**. In a practice arena, press each button once and verify that only the assigned team changes. Edit the score from the referee console and confirm the OLED follows.
 
-## 5. Wireless Wi-Fi Fleet Mode (Pico W — Zero-Config & Managed from `/master`)
+Live counts come from the server. The bridge polls every 400 ms and retries a failed button request once using the same command ID. The LED flashes on acknowledgement. The optional **CONFIG** button on GP14 requests the next assignment, cycling RED then BLUE through arenas 1–4. USB power needs no battery divider. Wired units omit battery and Wi-Fi signal readings.
+
+| OLED | Meaning |
+| --- | --- |
+| `TEST` | Local button check after boot. Confirm the bridge has the correct COM port. |
+| `UNASSIGNED` | Scoring is locked. Assign the board in Clickers. |
+| `NO ARENA` | The saved arena is missing. Create it or reassign the board. |
+| `NO SRV` | The bridge could not reach the scoreboard. Check the staff URL and server. |
+| `NO USB` | No response for four seconds. Check the cable and restart the bridge if it exited. |
+
+After a live connection drops, the board keeps its last confirmed counts and ignores scoring presses until the next successful sync. Reboot without a bridge to return to **TEST**.
+
+## Wireless setup (Pico W)
 All Pico W handhelds run identical firmware (`sh1106.py`, `setup_portal.py`, and `main_wifi.py` saved as `main.py`) and register themselves automatically with `ds-scoreboard-flash`.
 
 ### Option A: Batch-Provision 16+ Clickers Over USB in ~1 Minute (Fastest!)
@@ -57,7 +63,7 @@ python provision.py --ssid "YOUR_2.4GHZ_WIFI" --password "YOUR_PASSWORD" --host 
   python beacon.py --port 8089
   ```
 
-### Assigning Arena & Team in `/master`
+## Assigning Arena & Team in `/master`
 Open **`/master` → Clickers** in your browser:
 - Create your arenas first (**`+ Add arena`** in the top bar) if none are active yet.
 - Click **Identify** to flash a clicker's OLED (`IDENTIFY!`) and LED for 6 seconds so you know which physical unit is which.
