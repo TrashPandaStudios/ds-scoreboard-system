@@ -61,6 +61,21 @@ Built with **Java 17 / Spring Boot 3**, **Spring WebSocket (STOMP)**, embedded *
 - Use **Tournament check-in** at `/tournament/check-in` to register teams in the shared Team Registry, bulk-import player rosters, check in each team when it arrives, and mark the players who are present. Staff can add missing players during check-in. Use **New tournament** to start a separate attendance list.
 - Sponsor partner banner manager.
 
+#### Optional tournament brackets
+
+Open **Brackets** from the home page or master dashboard (`/tournament/brackets`). The scoreboard, arena controls, match queue, and history work independently when you skip this step.
+
+1. Name a bracket, choose a format, and add 2–128 teams from the registry or paste names in seed order. Use the arrows to adjust seeds. **Create draft** saves the draw in SQLite.
+2. Review the draw and select **Publish bracket**. Spectators can open **Brackets** on `/live` or follow the **Public view** link (`/live?bracket=<id>`). The tab appears when a bracket is published. **Unpublish** hides the draw while retaining its results. Matches you queue still appear on the regular public schedule.
+3. Select a ready pairing, choose an arena and optional time, then **Add to match queue**. Load that entry from the referee console or the dashboard queue. Saving the arena result updates the standings and fills the next pairing. Staff choose when and where to queue each newly available match. A separately loaded match with the same teams or number has no effect.
+4. Select a match to enter or correct sets won. This changes the bracket only and preserves arena history. To reverse a winner when a later pairing would change, clear the affected results or queue entries from the latest round back. Team seeds and format are editable before play or after clearing all results and queued matches.
+
+**Single elimination** gives the highest seeds any byes. **Double elimination** drops first-time losers into the lower bracket. If its winner beats the undefeated finalist, a reset final decides the tournament. Tied elimination results wait for a staff decision.
+
+**Round robin + playoffs** supports one or more pools. Seeds are distributed across pools in alternating directions. Each pair in a pool plays once. Pool rankings use match wins, set differential, sets won, then original seed. Draws give neither team a win. After all pool matches finish, the chosen number from each pool advance to single elimination.
+
+The spectator view refreshes every eight seconds and shows rounds, placements, match wins and losses, draws where applicable, and sets won and lost. Byes add no wins. Pool tables retain their own results during playoffs.
+
 ### 7. Public Live Spectator Portal & Arena Info Displays (`/live`, `/live/arena/:id/display` & Dedicated Port `8081` + Optional Cloudflare Tunnel)
 - Mobile-first, read-only public interface for spectators to browse all active flight cages, click into any match for a live scoreboard & set-by-set breakdown, view completed results, and check the upcoming schedule.
 - **Public Arena Information Displays (`/live/arena/:id/display`, aliased at `/live/arena/:id/info` & `/live/arena/:id/board`)**:
@@ -163,6 +178,11 @@ Vite dev server runs on `http://localhost:3000` and automatically proxies `/api`
 | --- | --- | --- |
 | `GET` | `/api/public/context` | Public/staff portal mode detection |
 | `GET` | `/api/public/overview` | All arenas, recent results, schedule, and sponsors for public hub |
+| `GET` | `/api/public/brackets`, `/api/public/brackets/{id}` | Published bracket list and read-only draw with standings |
+| `GET` / `POST` | `/api/brackets` | Staff bracket list including drafts, or create a bracket |
+| `GET` / `PUT` | `/api/brackets/{id}` | Staff draw and settings, including publication |
+| `POST` | `/api/brackets/{id}/matches/{key}/queue` | Queue a ready pairing in an arena |
+| `PUT` / `DELETE` | `/api/brackets/{id}/matches/{key}` | Record sets won, or clear a bracket result or queue entry |
 | `GET` | `/api/public/arenas` | Public list of active arenas with live summary, next match, and upcoming count |
 | `GET` | `/api/public/arenas/{id}` | Full public arena details (`currentMatch`, `nextMatch`, `upcomingMatches`, `recentMatches`, `sponsors`) |
 | `GET` | `/api/public/arenas/{id}/current` | Currently running match state for a specific arena |

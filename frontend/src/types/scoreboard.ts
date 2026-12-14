@@ -300,6 +300,7 @@ export interface MatchControlCommand {
   teamBlue?: string;
   matchNumber?: string;
   tournamentName?: string;
+  bracketToken?: string;
 }
 
 export interface QueuedCommand {
@@ -332,6 +333,7 @@ export interface SponsorItem {
 
 export interface ScheduledMatch {
   id: number;
+  bracketToken?: string;
   matchNumber: string;
   tournamentName: string;
   arenaId: number;

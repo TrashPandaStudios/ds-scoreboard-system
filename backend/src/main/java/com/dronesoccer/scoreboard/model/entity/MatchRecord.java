@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
 import lombok.*;
+import org.springframework.data.domain.DomainEvents;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -27,6 +28,19 @@ public class MatchRecord {
 
     private Long arenaId;
     private String tournamentName;
+
+    @Transient @JsonIgnore
+    private String bracketToken;
+
+    public record BracketScore(String token, Long arenaId, String teamRed, String teamBlue,
+                               int redSets, int blueSets) {}
+
+    // Spring Data publishes this inside the transaction that saves the match.
+    @DomainEvents
+    List<BracketScore> bracketScores() {
+        if (bracketToken == null || !"COMPLETED".equals(status)) return List.of();
+        return List.of(new BracketScore(bracketToken, arenaId, teamRed, teamBlue, redSetScore, blueSetScore));
+    }
 
     @JsonIgnore
     @Column(length = 36)

@@ -263,7 +263,7 @@ export const ScheduleQueueManager: React.FC<ScheduleQueueManagerProps> = ({
               </div>
 
               <div className="flex items-center gap-2">
-                <button
+                {item.status === 'COMPLETED' ? <span className="text-sm text-[var(--court-muted)]">Completed</span> : <button
                   type="button"
                   onClick={() => onPushToArena(item)}
                   className="px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
@@ -283,7 +283,7 @@ export const ScheduleQueueManager: React.FC<ScheduleQueueManagerProps> = ({
                 >
                   <PlayCircle className="w-3.5 h-3.5" />
                   <span>{isArmedOrActive ? 'Re-arm cage' : `Load cage ${item.arenaId}`}</span>
-                </button>
+                </button>}
 
                 <button
                   type="button"

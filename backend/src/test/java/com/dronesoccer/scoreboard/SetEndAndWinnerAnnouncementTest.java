@@ -4,6 +4,7 @@ import com.dronesoccer.scoreboard.engine.ArenaMatchEngine;
 import com.dronesoccer.scoreboard.model.dto.ArenaStateDTO;
 import com.dronesoccer.scoreboard.model.dto.MatchControlCommand;
 import com.dronesoccer.scoreboard.model.dto.MatchPhase;
+import com.dronesoccer.scoreboard.model.entity.MatchRecord;
 import com.dronesoccer.scoreboard.repository.MatchRecordRepository;
 import com.dronesoccer.scoreboard.repository.SetRecordRepository;
 import com.dronesoccer.scoreboard.service.HardwareBuzzerService;
@@ -14,6 +15,8 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.when;
 
 class SetEndAndWinnerAnnouncementTest {
 
@@ -77,6 +80,12 @@ class SetEndAndWinnerAnnouncementTest {
 
     @Test
     void testMatchWinnerClinchedOnThreshold() {
+        when(matchRecordRepository.save(any(MatchRecord.class))).thenAnswer(call -> {
+            MatchRecord record = call.getArgument(0);
+            assertNull(record.getBracketToken(), "An ordinary match has no bracket assignment");
+            record.setId(42L);
+            return record;
+        });
         // Set 1: Red wins
         engine.awardSet("RED");
         engine.startIntermission();
@@ -91,6 +100,7 @@ class SetEndAndWinnerAnnouncementTest {
         assertEquals("RED", state.getSetWinnerBanner().getWinner());
         assertEquals(2, state.getSetWinnerBanner().getSetsWon());
         assertEquals(MatchPhase.MATCH_ENDED, state.getPhase());
+        assertEquals(42L, state.getMatchId());
         assertEquals("RED", state.getMatchWinner());
     }
 

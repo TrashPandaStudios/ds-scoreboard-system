@@ -87,6 +87,8 @@ class PublicPortalSecurityTest {
         String[] allowedPaths = {
                 "/api/public/context",
                 "/api/public/overview",
+                "/api/public/brackets",
+                "/api/public/brackets/1",
                 "/api/public/arenas",
                 "/api/public/arenas/1",
                 "/api/public/arenas/1/current",
@@ -121,6 +123,8 @@ class PublicPortalSecurityTest {
                 "/api/matches/audit-logs",
                 "/api/matches/42/audit-logs",
                 "/api/matches/top-scorers",
+                "/api/brackets",
+                "/api/brackets/1",
                 "/api/arenas/hardware/status",
                 "/api/arenas/config/intermission",
                 "/api/arenas/1/check-in",
@@ -155,7 +159,7 @@ class PublicPortalSecurityTest {
     void testPublicPortalRedirectsStaffSpaRoutesToRoot() throws Exception {
         String[] staffRoutes = {
                 "/master", "/admin", "/admin-panel", "/referee", "/arena/1/referee", "/arena/1/admin", "/arena/1/check-in",
-                "/tournament/check-in", "/arena/1/lineup"
+                "/tournament/check-in", "/tournament/brackets", "/arena/1/lineup"
         };
         for (String route : staffRoutes) {
             MockHttpServletRequest req = new MockHttpServletRequest("GET", route);

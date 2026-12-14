@@ -37,8 +37,15 @@ public class TournamentQueueService {
     }
 
     public ScheduledMatch createScheduledMatch(MatchScheduleRequest request) {
+        return createScheduledMatch(request, null, null);
+    }
+
+    ScheduledMatch createScheduledMatch(MatchScheduleRequest request, Long bracketId, String slot) {
         int nextOrder = (int) scheduledMatchRepository.count();
         ScheduledMatch match = ScheduledMatch.builder()
+                .bracketId(bracketId)
+                .bracketSlot(slot)
+                .bracketToken(bracketId == null ? null : UUID.randomUUID().toString())
                 .matchNumber(request.getMatchNumber() != null ? request.getMatchNumber() : "M-" + (nextOrder + 1))
                 .tournamentName(request.getTournamentName() != null ? request.getTournamentName() : "Drone Soccer Cup")
                 .arenaId(request.getArenaId() != null ? request.getArenaId() : 1L)
@@ -61,6 +68,7 @@ public class TournamentQueueService {
         Optional<ScheduledMatch> opt = scheduledMatchRepository.findById(id);
         if (opt.isPresent()) {
             ScheduledMatch match = opt.get();
+            if (match.getBracketToken() != null && "COMPLETED".equals(match.getStatus())) return match;
             match.setStatus(status);
             return scheduledMatchRepository.save(match);
         }
@@ -222,13 +230,16 @@ public class TournamentQueueService {
 
             if (!pending.isEmpty()) {
                 ScheduledMatch match = pending.get(0);
-                arenaManagerService.loadMatchIntoArena(
-                        arenaId,
-                        match.getTeamRed(),
-                        match.getTeamBlue(),
-                        match.getMatchNumber(),
-                        match.getTournamentName()
-                );
+                if (match.getBracketToken() != null) {
+                    arenaManagerService.processCommand(arenaId, MatchControlCommand.builder()
+                            .type(MatchControlCommand.CommandType.LOAD_MATCH).arenaId(arenaId)
+                            .teamRed(match.getTeamRed()).teamBlue(match.getTeamBlue())
+                            .matchNumber(match.getMatchNumber()).tournamentName(match.getTournamentName())
+                            .bracketToken(match.getBracketToken()).build());
+                } else {
+                    arenaManagerService.loadMatchIntoArena(arenaId, match.getTeamRed(), match.getTeamBlue(),
+                            match.getMatchNumber(), match.getTournamentName());
+                }
 
                 match.setStatus("IN_PROGRESS");
                 scheduledMatchRepository.save(match);

@@ -15,7 +15,7 @@ import { IntermissionConfigModal } from '../components/referee/IntermissionConfi
 import { SetEndResolutionModal } from '../components/referee/SetEndResolutionModal';
 import { MatchStrikers } from '../components/referee/MatchStrikers';
 import { getSpectatorPhaseMeta } from '../components/public/PublicLiveCard';
-import { CommandType } from '../types/scoreboard';
+import { CommandType, ScheduledMatch } from '../types/scoreboard';
 import { Keyboard, Edit3, ShieldAlert, Coffee, Trophy, ClipboardCheck } from 'lucide-react';
 
 export const RefereeConsole: React.FC = () => {
@@ -103,13 +103,18 @@ export const RefereeConsole: React.FC = () => {
     sendCommand('SET_BLUE_PENALTY', { intValue: data.bluePenalties });
   };
 
-  const [pendingMatches, setPendingMatches] = useState<any[]>([]);
+  const [pendingMatches, setPendingMatches] = useState<ScheduledMatch[]>([]);
 
   React.useEffect(() => {
-    fetch(`/api/queue/arena/${arenaId}`)
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data) => setPendingMatches(data))
+    let active = true;
+    const refresh = () => fetch(`/api/queue/arena/${arenaId}`, { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => { if (active && data) setPendingMatches(data); })
       .catch(() => {});
+    setPendingMatches([]);
+    refresh();
+    const interval = window.setInterval(refresh, 10000);
+    return () => { active = false; window.clearInterval(interval); };
   }, [arenaId]);
 
   const handleSelectQueuedMatch = (matchId: string) => {
@@ -120,6 +125,7 @@ export const RefereeConsole: React.FC = () => {
         teamBlue: match.teamBlue,
         matchNumber: match.matchNumber,
         tournamentName: match.tournamentName,
+        bracketToken: match.bracketToken,
       });
     }
   };
@@ -237,7 +243,7 @@ export const RefereeConsole: React.FC = () => {
             {pendingMatches.length > 0 && (
               <select
                 onChange={(e) => handleSelectQueuedMatch(e.target.value)}
-                defaultValue=""
+                value=""
                 className="px-3 py-2 rounded-lg bg-[var(--court-subtle)] border border-[var(--court-line)] text-xs font-semibold text-[var(--court-ink)]"
               >
                 <option value="" disabled>

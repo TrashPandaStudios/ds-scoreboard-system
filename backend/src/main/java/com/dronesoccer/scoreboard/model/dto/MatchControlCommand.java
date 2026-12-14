@@ -77,4 +77,5 @@ public class MatchControlCommand {
     private String teamBlue;
     private String matchNumber;
     private String tournamentName;
+    private String bracketToken;
 }

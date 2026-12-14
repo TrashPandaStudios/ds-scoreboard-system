@@ -35,6 +35,7 @@ import {
   Check,
   ExternalLink,
   ClipboardCheck,
+  GitFork,
 } from 'lucide-react';
 
 export const MasterDashboard: React.FC = () => {
@@ -52,7 +53,7 @@ export const MasterDashboard: React.FC = () => {
   const [searchParams] = useSearchParams();
   const initialTabParam = searchParams.get('tab');
   const [activeTab, setActiveTab] = useState<'TELEMETRY' | 'HISTORY' | 'SCORERS' | 'QUEUE' | 'SPONSORS' | 'TEAMS' | 'CLICKERS'>(
-    initialTabParam === 'top-scorers' ? 'SCORERS' :
+    initialTabParam === 'top-scorers' ? 'SCORERS' : initialTabParam === 'queue' ? 'QUEUE' :
     initialTabParam === 'teams' ? 'TEAMS' : initialTabParam === 'clickers' ? 'CLICKERS' : 'TELEMETRY'
   );
   const [publicPortalStatus, setPublicPortalStatus] = useState<PublicPortalSystemStatus | null>(null);
@@ -136,6 +137,7 @@ export const MasterDashboard: React.FC = () => {
       teamBlue: match.teamBlue,
       matchNumber: match.matchNumber,
       tournamentName: match.tournamentName,
+      bracketToken: match.bracketToken,
     });
 
     fetch(`/api/queue/${match.id}/status`, {
@@ -232,6 +234,11 @@ export const MasterDashboard: React.FC = () => {
               className="px-3 py-1.5 rounded-lg bg-[var(--court-control-bg)] hover:bg-[var(--court-control-hover)] border border-[var(--court-line)] text-xs font-semibold text-[var(--court-ink)] inline-flex items-center gap-1.5 transition-colors">
               <ClipboardCheck className="w-3.5 h-3.5 text-[var(--court-accent-link)]" />
               Tournament check-in
+            </Link>
+            <Link to="/tournament/brackets"
+              className="px-3 py-1.5 rounded-lg bg-[var(--court-control-bg)] hover:bg-[var(--court-control-hover)] border border-[var(--court-line)] text-xs font-semibold text-[var(--court-ink)] inline-flex items-center gap-1.5">
+              <GitFork className="w-3.5 h-3.5 rotate-90 text-[var(--court-accent-link)]" />
+              Brackets
             </Link>
             <button
               type="button"

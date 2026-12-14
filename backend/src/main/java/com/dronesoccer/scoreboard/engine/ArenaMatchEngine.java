@@ -49,6 +49,7 @@ public class ArenaMatchEngine {
 
     // Match Metadata
     private Long currentMatchId;
+    private String bracketToken;
     private String matchAuditKey = UUID.randomUUID().toString();
     private String matchNumber = "TBD";
     private String tournamentName = "";
@@ -807,6 +808,7 @@ public class ArenaMatchEngine {
         try {
             MatchRecord record = MatchRecord.builder()
                     .id(currentMatchId)
+                    .bracketToken(bracketToken)
                     .matchAuditKey(matchAuditKey)
                     .matchNumber(matchNumber)
                     .arenaId(arenaId)
@@ -839,6 +841,7 @@ public class ArenaMatchEngine {
 
             MatchRecord saved = matchRecordRepository.save(record);
             this.currentMatchId = saved.getId();
+            bracketToken = null;
             log.info("Persisted match record ID {} to SQLite database.", saved.getId());
         } catch (Exception e) {
             log.error("Failed to persist completed match to SQLite: {}", e.getMessage(), e);
@@ -893,6 +896,7 @@ public class ArenaMatchEngine {
         }
         if (cmd.getMatchNumber() != null) this.matchNumber = cmd.getMatchNumber();
         if (cmd.getTournamentName() != null) this.tournamentName = cmd.getTournamentName();
+        bracketToken = cmd.getBracketToken();
 
         resetMatchState();
         recentEvent = "Loaded Match " + this.matchNumber + " (" + this.teamRed + " vs " + this.teamBlue + ")";
@@ -913,6 +917,7 @@ public class ArenaMatchEngine {
             }
             if (matchNum != null && !matchNum.isBlank()) this.matchNumber = matchNum;
             if (tournament != null && !tournament.isBlank()) this.tournamentName = tournament;
+            bracketToken = null;
 
             resetMatchState();
             recentEvent = "Loaded Match " + this.matchNumber + " (" + this.teamRed + " vs " + this.teamBlue + ")";
@@ -940,7 +945,10 @@ public class ArenaMatchEngine {
         boolean blueChanged = !previousBlue.strip().equalsIgnoreCase(teamBlue.strip());
         if (redChanged) clearLineup(Side.RED);
         if (blueChanged) clearLineup(Side.BLUE);
-        if (redChanged || blueChanged) refreshCheckInMatchToken();
+        if (redChanged || blueChanged) {
+            bracketToken = null;
+            refreshCheckInMatchToken();
+        }
         recentEvent = "Updated Teams: " + this.teamRed + " vs " + this.teamBlue;
     }
 
@@ -1025,6 +1033,7 @@ public class ArenaMatchEngine {
 
             this.teamRed = trimmedRed;
             this.teamBlue = trimmedBlue;
+            bracketToken = null;
             this.teamRedLogoUrl = teamLogoResolver != null ? teamLogoResolver.resolveLogoUrl(this.teamRed) : null;
             this.teamBlueLogoUrl = teamLogoResolver != null ? teamLogoResolver.resolveLogoUrl(this.teamBlue) : null;
             if (matchNum != null && !matchNum.isBlank()) {

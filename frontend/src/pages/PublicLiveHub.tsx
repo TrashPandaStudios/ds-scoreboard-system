@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { BracketView } from '../components/brackets/BracketView';
+import { Bracket, BracketSummary, field, useBracketResource } from '../components/brackets/bracket';
 import { useArenaStore } from '../store/arenaStore';
 import { useArenaWebSocket } from '../hooks/useArenaWebSocket';
 import { useSpectatorTheme } from '../hooks/useSpectatorTheme';
@@ -13,7 +15,7 @@ import {
 } from '../types/scoreboard';
 import { Search, ChevronDown, ChevronUp, Trophy, Clock, ChevronRight, Sun, Moon } from 'lucide-react';
 
-type PublicTab = 'LIVE' | 'RESULTS' | 'SCHEDULE';
+type PublicTab = 'LIVE' | 'RESULTS' | 'SCHEDULE' | 'BRACKETS';
 
 function pickSpotlightArena(arenas: ArenaSummary[]): ArenaSummary | null {
   if (arenas.length === 0) return null;
@@ -38,7 +40,21 @@ export const PublicLiveHub: React.FC = () => {
   const { arenaSummaries, setArenaSummaries, isConnected, transportMode } = useArenaStore();
   const { theme, toggleTheme } = useSpectatorTheme();
 
-  const [activeTab, setActiveTab] = useState<PublicTab>('LIVE');
+  const [search, setSearch] = useSearchParams();
+  const [tab, setTab] = useState<PublicTab>('LIVE');
+  const activeTab = search.has('bracket') ? 'BRACKETS' : tab;
+  const brackets = useBracketResource<BracketSummary[]>('/api/public/brackets');
+  const selected = brackets.data?.find(b => String(b.id) === search.get('bracket'));
+  const draw = useBracketResource<Bracket>(selected ? `/api/public/brackets/${selected.id}` : null);
+
+  function setActiveTab(next: PublicTab) {
+    if (next === 'BRACKETS') {
+      if (brackets.data?.length) setSearch({ bracket: String(selected?.id ?? brackets.data[0].id) });
+      return;
+    }
+    setTab(next);
+    if (search.has('bracket')) setSearch({});
+  }
   const [recentMatches, setRecentMatches] = useState<MatchRecord[]>([]);
   const [upcomingMatches, setUpcomingMatches] = useState<ScheduledMatch[]>([]);
   const [sponsors, setSponsors] = useState<SponsorItem[]>([]);
@@ -199,7 +215,7 @@ export const PublicLiveHub: React.FC = () => {
                 <h1 className="spectator-numeral text-2xl font-extrabold text-[var(--court-ink)] leading-none tracking-tight truncate">
                   Drone Soccer Live
                 </h1>
-                <p className="text-xs text-[var(--court-muted)] mt-0.5 truncate">{tournamentTitle}</p>
+                <p className="text-xs text-[var(--court-muted)] mt-0.5 truncate">{selected?.name ?? tournamentTitle}</p>
               </div>
             </div>
 
@@ -227,21 +243,23 @@ export const PublicLiveHub: React.FC = () => {
           </div>
 
           {/* Primary Underline Navigation Tabs */}
-          <nav className="flex items-center gap-6 -mb-px overflow-x-auto" aria-label="Tournament views">
+          <nav className="flex items-center justify-between sm:justify-start gap-2 sm:gap-6 -mb-px overflow-x-auto" aria-label="Tournament views">
             {(
               [
                 { id: 'LIVE', label: 'Live matches', count: sortedArenas.length },
                 { id: 'RESULTS', label: 'Results', count: recentMatches.length },
                 { id: 'SCHEDULE', label: 'Schedule', count: upcomingMatches.length },
+                { id: 'BRACKETS', label: 'Brackets', count: brackets.data?.length ?? 0 },
               ] as const
             ).map((tab) => {
+              if (tab.id === 'BRACKETS' && !tab.count && activeTab !== 'BRACKETS') return null;
               const active = activeTab === tab.id;
               return (
                 <button
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`py-2.5 border-b-2 text-sm font-semibold whitespace-nowrap inline-flex items-center gap-2 transition-colors ${
+                  className={`py-2.5 border-b-2 text-xs sm:text-sm font-semibold whitespace-nowrap inline-flex items-center gap-2 transition-colors ${
                     active
                       ? 'border-[var(--court-ink)] text-[var(--court-ink)]'
                       : 'border-transparent text-[var(--court-muted)] hover:text-[var(--court-ink-secondary)]'
@@ -249,7 +267,7 @@ export const PublicLiveHub: React.FC = () => {
                 >
                   <span>{tab.label}</span>
                   <span
-                    className="px-1.5 py-0.5 rounded-md text-xs tabular-nums"
+                    className="hidden sm:inline px-1.5 py-0.5 rounded-md text-xs tabular-nums"
                     style={
                       active
                         ? {
@@ -273,6 +291,21 @@ export const PublicLiveHub: React.FC = () => {
 
       {/* Main Content */}
       <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 flex-1 w-full flex flex-col gap-8">
+        {activeTab === 'BRACKETS' && (
+          <section className="min-w-0 space-y-5" aria-label="Tournament brackets">
+            {brackets.data && brackets.data.length > 0 && (!selected || brackets.data.length > 1) && (
+              <select className={field} aria-label="Choose a bracket" value={selected?.id ?? ''}
+                onChange={e => setSearch({ bracket: e.target.value })}>
+                <option disabled value="">Choose a bracket</option>
+                {brackets.data.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+            )}
+            {(brackets.error || draw.error) && <p role="alert">Updates paused. Retrying automatically…</p>}
+            {brackets.data && !selected && <p>This bracket is no longer published.</p>}
+            {draw.data ? <BracketView key={draw.data.id} bracket={draw.data} /> :
+              (!brackets.data || selected) && <p role="status">Loading bracket…</p>}
+          </section>
+        )}
         {/* =============================================================== */}
         {/* TAB 1: LIVE MATCHES                                             */}
         {/* =============================================================== */}

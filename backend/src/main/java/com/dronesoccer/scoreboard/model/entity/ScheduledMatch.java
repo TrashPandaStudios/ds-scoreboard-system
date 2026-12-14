@@ -25,6 +25,11 @@ public class ScheduledMatch {
 
     private String tournamentName;
 
+    // Only bracket-created queue entries have a link. Each requeue gets a fresh token.
+    private Long bracketId;
+    private String bracketSlot;
+    private String bracketToken;
+
     private Long arenaId;
 
     @Column(nullable = false)
