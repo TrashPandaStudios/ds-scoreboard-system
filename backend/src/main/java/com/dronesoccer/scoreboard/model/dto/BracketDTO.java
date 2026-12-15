@@ -11,6 +11,7 @@ public record BracketDTO(Long id, long version, String name, Format format, int 
     public record Settings(Long version, String name, Format format, int poolCount, int advancePerPool,
                            boolean published, List<String> teams) {}
     public record Schedule(long version, long arenaId, LocalDateTime scheduledTime) {}
+    public record Load(long version, long arenaId, String matchSessionId) {}
     public record Score(long version, Integer redSets, Integer blueSets) {}
 
     public record Round(String section, String label, List<Match> matches) {}

@@ -63,6 +63,14 @@ public class TournamentQueueService {
         return saved;
     }
 
+    static MatchControlCommand loadCommand(ScheduledMatch match) {
+        return MatchControlCommand.builder()
+                .type(MatchControlCommand.CommandType.LOAD_MATCH).arenaId(match.getArenaId())
+                .teamRed(match.getTeamRed()).teamBlue(match.getTeamBlue())
+                .matchNumber(match.getMatchNumber()).tournamentName(match.getTournamentName())
+                .bracketToken(match.getBracketToken()).build();
+    }
+
     @Transactional
     public ScheduledMatch updateStatus(Long id, String status) {
         Optional<ScheduledMatch> opt = scheduledMatchRepository.findById(id);
@@ -231,11 +239,7 @@ public class TournamentQueueService {
             if (!pending.isEmpty()) {
                 ScheduledMatch match = pending.get(0);
                 if (match.getBracketToken() != null) {
-                    arenaManagerService.processCommand(arenaId, MatchControlCommand.builder()
-                            .type(MatchControlCommand.CommandType.LOAD_MATCH).arenaId(arenaId)
-                            .teamRed(match.getTeamRed()).teamBlue(match.getTeamBlue())
-                            .matchNumber(match.getMatchNumber()).tournamentName(match.getTournamentName())
-                            .bracketToken(match.getBracketToken()).build());
+                    arenaManagerService.processCommand(arenaId, loadCommand(match));
                 } else {
                     arenaManagerService.loadMatchIntoArena(arenaId, match.getTeamRed(), match.getTeamBlue(),
                             match.getMatchNumber(), match.getTournamentName());

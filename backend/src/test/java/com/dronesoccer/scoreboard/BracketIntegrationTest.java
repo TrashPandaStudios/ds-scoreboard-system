@@ -1,5 +1,6 @@
 package com.dronesoccer.scoreboard;
 
+import com.dronesoccer.scoreboard.controller.BracketRestController;
 import com.dronesoccer.scoreboard.engine.ArenaManagerService;
 import com.dronesoccer.scoreboard.model.dto.BracketDTO;
 import com.dronesoccer.scoreboard.model.dto.BracketDTO.*;
@@ -25,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.*;
 })
 class BracketIntegrationTest {
     @Autowired BracketService brackets;
+    @Autowired BracketRestController controller;
     @Autowired ArenaManagerService arenas;
     @Autowired TournamentQueueService queue;
     @Autowired ScheduledMatchRepository scheduled;
@@ -33,6 +35,68 @@ class BracketIntegrationTest {
     private BracketDTO create() {
         return brackets.save(null, new Settings(null, "Cup", Format.SINGLE, 0, 0, false,
                 List.of("North", "East", "South", "West")));
+    }
+
+    @Test
+    void refereeLoadsReadyMatchAndSavedResultAdvancesWinner() {
+        var arena = arenas.registerArena(20L, "Referee arena");
+        var b = create();
+        Load request = new Load(b.version(), 20, arena.toDTO().getMatchSessionId());
+        assertThrows(IllegalArgumentException.class, () -> controller.load(b.id(), "W2-1", request));
+        var loaded = controller.load(b.id(), "W1-1", request);
+        assertEquals("North", loaded.getTeamRed());
+        assertEquals("West", loaded.getTeamBlue());
+        assertEquals("Cup", loaded.getTournamentName());
+        assertEquals("B" + b.id() + "-W1-1", loaded.getMatchNumber());
+        assertNotEquals(request.matchSessionId(), loaded.getMatchSessionId());
+        assertFalse(loaded.isTimerRunning());
+        assertThrows(IllegalArgumentException.class, () -> controller.load(b.id(), "W1-2", request));
+        var rows = scheduled.findByBracketIdAndStatusIn(b.id(), List.of("IN_PROGRESS", "SCHEDULED"));
+        assertEquals(1, rows.size());
+        assertEquals("IN_PROGRESS", rows.get(0).getStatus());
+        arena.awardSet("BLUE");
+        arena.advanceToNextSet();
+        arena.awardSet("BLUE");
+        var next = brackets.get(b.id(), false);
+        assertEquals(4, next.rounds().get(1).matches().get(0).red().seed());
+        var afterEnd = new Load(next.version(), 20, loaded.getMatchSessionId());
+        assertThrows(IllegalArgumentException.class, () -> controller.load(b.id(), "W1-1", afterEnd));
+        assertEquals("East", controller.load(b.id(), "W1-2", afterEnd).getTeamRed());
+    }
+
+    @Test
+    void refereeReusesTheAssignedQueueEntryAndCannotTakeAnotherArenasMatch() {
+        var arena = arenas.registerArena(21L, "Assigned");
+        var other = arenas.registerArena(22L, "Other");
+        var b = create();
+        var queued = brackets.schedule(b.id(), "W1-1", new Schedule(b.version(), 21, null));
+        var row = scheduled.findByBracketIdAndStatusIn(b.id(), List.of("SCHEDULED")).get(0);
+        assertThrows(IllegalArgumentException.class, () -> controller.load(b.id(), "W1-1",
+                new Load(queued.version(), 22, other.toDTO().getMatchSessionId())));
+        assertThrows(IllegalStateException.class, () -> controller.load(b.id(), "W1-1",
+                new Load(b.version(), 21, arena.toDTO().getMatchSessionId())));
+        var loaded = controller.load(b.id(), "W1-1", new Load(queued.version(), 21, arena.toDTO().getMatchSessionId()));
+        assertEquals(row.getBracketToken(), scheduled.findByBracketIdAndStatusIn(b.id(), List.of("IN_PROGRESS"))
+                .get(0).getBracketToken());
+        var again = controller.load(b.id(), "W1-1", new Load(brackets.get(b.id(), false).version(), 21, loaded.getMatchSessionId()));
+        assertEquals(loaded.getMatchSessionId(), again.getMatchSessionId());
+        controller.load(b.id(), "W1-2", new Load(brackets.get(b.id(), false).version(), 21, loaded.getMatchSessionId()));
+        assertEquals("SCHEDULED", scheduled.findById(row.getId()).orElseThrow().getStatus());
+        assertEquals(2, scheduled.findByBracketIdAndStatusIn(b.id(), List.of("IN_PROGRESS", "SCHEDULED")).size());
+    }
+
+    @Test
+    void refereeCannotOverwritePlayOrCreateAnAssignmentOnFailure() {
+        var arena = arenas.registerArena(23L, "Live");
+        var b = create();
+        arena.loadMatchDirect("Red", "Blue", "M-9", "Exhibition");
+        Load request = new Load(b.version(), 23, arena.toDTO().getMatchSessionId());
+        arena.startTimer();
+        assertThrows(IllegalArgumentException.class, () -> controller.load(b.id(), "W1-1", request));
+        arena.pauseTimer();
+        assertThrows(IllegalArgumentException.class, () -> controller.load(b.id(), "W1-1", request));
+        assertEquals("M-9", arena.toDTO().getMatchNumber());
+        assertEquals(Status.READY, brackets.get(b.id(), false).rounds().get(0).matches().get(0).status());
     }
 
     @Test

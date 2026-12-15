@@ -1,5 +1,7 @@
 package com.dronesoccer.scoreboard.controller;
 
+import com.dronesoccer.scoreboard.engine.ArenaManagerService;
+import com.dronesoccer.scoreboard.model.dto.ArenaStateDTO;
 import com.dronesoccer.scoreboard.model.dto.BracketDTO;
 import com.dronesoccer.scoreboard.model.dto.BracketDTO.*;
 import com.dronesoccer.scoreboard.repository.TournamentBracketRepository.Summary;
@@ -17,6 +19,7 @@ import java.util.NoSuchElementException;
 @RequiredArgsConstructor
 public class BracketRestController {
     private final BracketService service;
+    private final ArenaManagerService arenas;
 
     @GetMapping("/api/public/brackets")
     public List<Summary> published() { return service.list(true); }
@@ -39,6 +42,12 @@ public class BracketRestController {
     @PostMapping("/api/brackets/{id}/matches/{key}/queue")
     public BracketDTO queue(@PathVariable long id, @PathVariable String key, @RequestBody Schedule input) {
         return service.schedule(id, key, input);
+    }
+
+    @PostMapping("/api/brackets/{id}/matches/{key}/load")
+    public ArenaStateDTO load(@PathVariable long id, @PathVariable String key, @RequestBody Load input) {
+        return arenas.loadBracketMatch(input.arenaId(), input.matchSessionId(),
+                previousToken -> service.prepareLoad(id, key, input, previousToken));
     }
 
     @PutMapping("/api/brackets/{id}/matches/{key}")

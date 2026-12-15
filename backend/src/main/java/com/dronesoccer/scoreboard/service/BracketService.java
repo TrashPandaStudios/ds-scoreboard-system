@@ -3,6 +3,7 @@ package com.dronesoccer.scoreboard.service;
 import com.dronesoccer.scoreboard.engine.ArenaManagerService;
 import com.dronesoccer.scoreboard.model.dto.BracketDTO;
 import com.dronesoccer.scoreboard.model.dto.BracketDTO.*;
+import com.dronesoccer.scoreboard.model.dto.MatchControlCommand;
 import com.dronesoccer.scoreboard.model.dto.MatchScheduleRequest;
 import com.dronesoccer.scoreboard.model.entity.MatchRecord.BracketScore;
 import com.dronesoccer.scoreboard.model.entity.ScheduledMatch;
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -88,13 +90,41 @@ public class BracketService {
         if (m.status() != Status.READY) throw new IllegalArgumentException("Only ready matches can be queued.");
         if (input.arenaId() < 1 || arenas.findArena(input.arenaId()) == null)
             throw new IllegalArgumentException("Choose an active arena.");
+        pending.put(key, enqueue(b, m, input.arenaId(), input.scheduledTime()));
+        return persist(b, pending);
+    }
+
+    private ScheduledMatch enqueue(TournamentBracket b, Match m, long arenaId, LocalDateTime time) {
         MatchScheduleRequest request = MatchScheduleRequest.builder()
-                .arenaId(input.arenaId()).scheduledTime(input.scheduledTime())
-                .matchNumber("B" + id + "-" + key).tournamentName(b.getName())
+                .arenaId(arenaId).scheduledTime(time)
+                .matchNumber("B" + b.getId() + "-" + m.key()).tournamentName(b.getName())
                 .teamRed(b.getTeams().get(m.red().seed() - 1)).teamBlue(b.getTeams().get(m.blue().seed() - 1))
                 .build();
-        pending.put(key, queue.createScheduledMatch(request, id, key));
-        return persist(b, pending);
+        return queue.createScheduledMatch(request, b.getId(), m.key());
+    }
+
+    public MatchControlCommand prepareLoad(long id, String key, Load input, String previousToken) {
+        TournamentBracket b = current(id, input.version());
+        Map<String, ScheduledMatch> pending = pending(b);
+        Match m = find(draw(b, pending), key);
+        ScheduledMatch row;
+        if (m.status() == Status.READY) {
+            row = enqueue(b, m, input.arenaId(), LocalDateTime.now());
+        } else if (m.status() == Status.QUEUED) {
+            row = pending.get(key);
+            if (row.getArenaId() != input.arenaId())
+                throw new IllegalArgumentException("This match is assigned to Arena " + row.getArenaId() + ".");
+        } else {
+            throw new IllegalArgumentException("Select a ready match or one queued for this arena.");
+        }
+        if (previousToken != null && !previousToken.equals(row.getBracketToken())) {
+            scheduled.findByBracketToken(previousToken)
+                    .filter(old -> old.getArenaId() == input.arenaId() && "IN_PROGRESS".equals(old.getStatus()))
+                    .ifPresent(old -> old.setStatus("SCHEDULED"));
+        }
+        row.setStatus("IN_PROGRESS");
+        b.setUpdatedAt(Instant.now());
+        return TournamentQueueService.loadCommand(row);
     }
 
     public BracketDTO record(long id, String key, Score input) {

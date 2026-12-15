@@ -1,6 +1,7 @@
 package com.dronesoccer.scoreboard.engine;
 
 import com.dronesoccer.scoreboard.model.dto.ArenaCheckInDTO;
+import com.dronesoccer.scoreboard.model.dto.ArenaStateDTO;
 import com.dronesoccer.scoreboard.model.dto.ArenaSummaryDTO;
 import com.dronesoccer.scoreboard.model.dto.MatchControlCommand;
 import com.dronesoccer.scoreboard.model.dto.ScoreOverrideRequest;
@@ -23,6 +24,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.*;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -193,6 +195,14 @@ public class ArenaManagerService {
         engine.loadMatchDirect(red, blue, matchNumber, tournamentName);
         broadcastSummary();
         log.info("Loaded match '{}' ({} vs {}) into Arena {}", matchNumber, red, blue, arenaId);
+    }
+
+    public ArenaStateDTO loadBracketMatch(long arenaId, String sessionId, Function<String, MatchControlCommand> prepare) {
+        ArenaMatchEngine engine = findArena(arenaId);
+        if (engine == null) throw new IllegalArgumentException("This arena is no longer available.");
+        ArenaStateDTO snapshot = engine.loadBracketMatch(sessionId, prepare);
+        broadcastSummary();
+        return snapshot;
     }
 
     public ArenaCheckInDTO assignCheckInTeams(Long arenaId, String red, String blue, String matchNumber) {

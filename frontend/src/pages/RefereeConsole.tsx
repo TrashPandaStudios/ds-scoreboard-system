@@ -14,9 +14,10 @@ import { HotkeyLegendModal } from '../components/referee/HotkeyLegendModal';
 import { IntermissionConfigModal } from '../components/referee/IntermissionConfigModal';
 import { SetEndResolutionModal } from '../components/referee/SetEndResolutionModal';
 import { MatchStrikers } from '../components/referee/MatchStrikers';
+import { LoadBracketMatchDialog } from '../components/referee/LoadBracketMatchDialog';
 import { getSpectatorPhaseMeta } from '../components/public/PublicLiveCard';
 import { CommandType, ScheduledMatch } from '../types/scoreboard';
-import { Keyboard, Edit3, ShieldAlert, Coffee, Trophy, ClipboardCheck } from 'lucide-react';
+import { Keyboard, Edit3, ShieldAlert, Coffee, Trophy, ClipboardCheck, GitFork } from 'lucide-react';
 
 export const RefereeConsole: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -28,6 +29,7 @@ export const RefereeConsole: React.FC = () => {
   const { playBuzzer } = useAudioBuzzer();
 
   const [isOverrideOpen, setIsOverrideOpen] = useState(false);
+  const [isBracketOpen, setIsBracketOpen] = useState(false);
   const [isHotkeyLegendOpen, setIsHotkeyLegendOpen] = useState(false);
   const [isIntermissionModalOpen, setIsIntermissionModalOpen] = useState(false);
   const [isResolutionModalOpen, setIsResolutionModalOpen] = useState(false);
@@ -73,7 +75,7 @@ export const RefereeConsole: React.FC = () => {
   };
 
   useRefereeHotkeys({
-    enabled: true,
+    enabled: !isBracketOpen,
     onCommand: (type: CommandType, payload) => {
       if (type === 'TOGGLE_TIMER') {
         handleExplicitToggleTimer();
@@ -115,7 +117,7 @@ export const RefereeConsole: React.FC = () => {
     refresh();
     const interval = window.setInterval(refresh, 10000);
     return () => { active = false; window.clearInterval(interval); };
-  }, [arenaId]);
+  }, [arenaId, arenaState.matchSessionId]);
 
   const handleSelectQueuedMatch = (matchId: string) => {
     const match = pendingMatches.find((m) => m.id.toString() === matchId);
@@ -240,6 +242,15 @@ export const RefereeConsole: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={!arenaStates[arenaId]?.matchSessionId || queuedCommands.length > 0 || pendingCommands > 0}
+              onClick={() => setIsBracketOpen(true)}
+              className="px-3 py-2 rounded-lg bg-[var(--court-control-bg)] hover:bg-[var(--court-control-hover)] text-[var(--court-ink)] border border-[var(--court-line)] text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+            >
+              <GitFork className="h-4 w-4 rotate-90 text-[var(--court-accent-link)]" />
+              Load from bracket
+            </button>
             {pendingMatches.length > 0 && (
               <select
                 onChange={(e) => handleSelectQueuedMatch(e.target.value)}
@@ -557,6 +568,17 @@ export const RefereeConsole: React.FC = () => {
       </main>
 
       {/* Modals */}
+      {isBracketOpen && arenaStates[arenaId] && (
+        <LoadBracketMatchDialog key={arenaId}
+          arena={arenaStates[arenaId]}
+          onClose={() => setIsBracketOpen(false)}
+          onLoad={state => {
+            useArenaStore.getState().setArenaState(arenaId, state);
+            promptedSetRef.current = null;
+            setIsBracketOpen(false);
+          }}
+        />
+      )}
       <TeamOverrideModal
         isOpen={isOverrideOpen}
         onClose={() => setIsOverrideOpen(false)}

@@ -40,6 +40,7 @@ Built with **Java 17 / Spring Boot 3**, **Spring WebSocket (STOMP)**, embedded *
   | `B` | Trigger Physical / Audio Buzzer |
 - Inline click-to-edit overrides for Team Names, Scores, Penalties, and Clock (+10s, -10s, Reset 03:00, custom time).
 - Set awarding (Red, Blue, Tie), side-swap toggle, and match persistence.
+- Use **Load from bracket** to select a ready pairing or one already queued for this arena, then confirm the match number and arena. Staff can use draft and published brackets. Loading leaves the clock stopped and links the saved result to the bracket. Finish or reset a match in progress before loading another.
 - Open **Match check-in** from the referee console to add missing team members, select one to five flying players, and choose one of them as striker for the loaded match.
 - Referees can start any match without a saved flying lineup. Once play starts, the flying lineup is fixed. Use **Change striker** on the referee console to select another player from that lineup during the match.
 
@@ -182,6 +183,7 @@ Vite dev server runs on `http://localhost:3000` and automatically proxies `/api`
 | `GET` / `POST` | `/api/brackets` | Staff bracket list including drafts, or create a bracket |
 | `GET` / `PUT` | `/api/brackets/{id}` | Staff draw and settings, including publication |
 | `POST` | `/api/brackets/{id}/matches/{key}/queue` | Queue a ready pairing in an arena |
+| `POST` | `/api/brackets/{id}/matches/{key}/load` | Load a bracket pairing directly into the referee’s arena using the bracket version, arena ID and current match session ID |
 | `PUT` / `DELETE` | `/api/brackets/{id}/matches/{key}` | Record sets won, or clear a bracket result or queue entry |
 | `GET` | `/api/public/arenas` | Public list of active arenas with live summary, next match, and upcoming count |
 | `GET` | `/api/public/arenas/{id}` | Full public arena details (`currentMatch`, `nextMatch`, `upcomingMatches`, `recentMatches`, `sponsors`) |

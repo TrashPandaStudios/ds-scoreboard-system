@@ -29,6 +29,7 @@ import java.util.Objects;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -901,6 +902,31 @@ public class ArenaMatchEngine {
         resetMatchState();
         recentEvent = "Loaded Match " + this.matchNumber + " (" + this.teamRed + " vs " + this.teamBlue + ")";
         audit("MATCH_LOAD", recentEvent);
+    }
+
+    ArenaStateDTO loadBracketMatch(String sessionId, Function<String, MatchControlCommand> prepare) {
+        ArenaStateDTO snapshot;
+        stateLock.lock();
+        try {
+            if (!matchAuditKey.equals(sessionId))
+                throw new IllegalArgumentException("The arena match changed. Reopen the bracket picker.");
+            if (timerRunning || (phase != MatchPhase.MATCH_ENDED && (phase != MatchPhase.IDLE || matchStarted
+                    || redScore != 0 || blueScore != 0 || redPenalties != 0 || bluePenalties != 0)))
+                throw new IllegalArgumentException("Finish or reset the current match before loading another.");
+
+            // Commit the queue assignment before changing the scoreboard. Hold the arena lock
+            // throughout so another console cannot start play between the check and the load.
+            MatchControlCommand command = prepare.apply(bracketToken);
+            if (!command.getBracketToken().equals(bracketToken)) {
+                loadMatch(command);
+                stateVersion++;
+            }
+            snapshot = toDTO();
+        } finally {
+            stateLock.unlock();
+        }
+        broadcastState();
+        return snapshot;
     }
 
     public void loadMatchDirect(String red, String blue, String matchNum, String tournament) {
