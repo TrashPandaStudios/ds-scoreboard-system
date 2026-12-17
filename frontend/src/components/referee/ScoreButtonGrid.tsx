@@ -70,22 +70,24 @@ export const ScoreButtonGrid: React.FC<ScoreButtonGridProps> = ({
         >
           {score}
         </span>
-        {pendingDelta !== 0 && (
-          <span
-            className="mt-1.5 px-2.5 py-0.5 rounded-full border text-xs font-semibold animate-pulse"
-            style={{
-              backgroundColor: 'var(--signal-amber-tint)',
-              borderColor: 'var(--signal-amber-border)',
-              color: 'var(--signal-amber-text)',
-            }}
-          >
-            {pendingDelta > 0 ? `+${pendingDelta}` : pendingDelta} syncing
-          </span>
-        )}
+        <div className="h-6 mt-1.5 flex items-center justify-center">
+          {pendingDelta !== 0 && (
+            <span
+              className="px-2.5 py-0.5 rounded-full border text-xs font-semibold animate-pulse"
+              style={{
+                backgroundColor: 'var(--signal-amber-tint)',
+                borderColor: 'var(--signal-amber-border)',
+                color: 'var(--signal-amber-text)',
+              }}
+            >
+              {pendingDelta > 0 ? `+${pendingDelta}` : pendingDelta} syncing
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Touch Buttons */}
-      <div className="grid grid-cols-2 gap-3 mt-4">
+      <div className="grid grid-cols-2 gap-3 mt-2">
         <button
           type="button"
           onClick={onAddScore}

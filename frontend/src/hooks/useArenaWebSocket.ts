@@ -208,8 +208,8 @@ export function useArenaWebSocket(arenaId?: number, options: UseArenaWebSocketOp
               3000
             );
             if (updatedState && updatedState.arenaId) {
-              removeOutboxCommand(targetArenaId, head.commandId);
               setArenaState(targetArenaId, updatedState);
+              removeOutboxCommand(targetArenaId, head.commandId);
               setCommandError(null);
               if (!wsConnectedRef.current) {
                 setTransportMode('HTTP_FALLBACK');

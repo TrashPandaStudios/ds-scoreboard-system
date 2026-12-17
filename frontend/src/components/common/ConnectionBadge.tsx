@@ -1,18 +1,45 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useArenaStore } from '../../store/arenaStore';
+import {
+  OUTBOX_INDICATOR_DELAY_MS,
+  useDelayedOutboxIndicator,
+} from '../../hooks/useDelayedOutboxIndicator';
 import { Wifi, WifiOff, Loader2, RefreshCw } from 'lucide-react';
 
 export const ConnectionBadge: React.FC = () => {
   const { isConnected, isConnecting, connectionError, transportMode, pendingCommands, commandOutbox } =
     useArenaStore();
 
-  const totalQueued = Object.values(commandOutbox).reduce((sum, list) => sum + list.length, 0);
+  const allQueuedCommands = useMemo(
+    () => Object.values(commandOutbox).flat(),
+    [commandOutbox]
+  );
+  const totalQueued = allQueuedCommands.length;
   const totalInFlight = pendingCommands + totalQueued;
+
+  const hasPendingCommands = pendingCommands > 0;
+  const showDelayedOutbox = useDelayedOutboxIndicator(allQueuedCommands, transportMode);
+  const [showDelayedPending, setShowDelayedPending] = useState(false);
+
+  useEffect(() => {
+    if (!hasPendingCommands) {
+      setShowDelayedPending(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setShowDelayedPending(true);
+    }, OUTBOX_INDICATOR_DELAY_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [hasPendingCommands]);
+
+  const showInFlight = totalInFlight > 0 && (showDelayedOutbox || showDelayedPending);
 
   if (transportMode === 'WS' && isConnected) {
     return (
       <div
-        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold"
+        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold whitespace-nowrap"
         style={{
           backgroundColor: 'var(--signal-live-tint)',
           borderColor: 'var(--signal-live-border)',
@@ -22,7 +49,7 @@ export const ConnectionBadge: React.FC = () => {
       >
         <span className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ backgroundColor: 'var(--signal-live)' }} />
         <Wifi className="w-3.5 h-3.5" />
-        <span>{totalInFlight > 0 ? `Syncing (${totalInFlight})` : 'Live sync'}</span>
+        <span>{showInFlight ? `Syncing (${totalInFlight})` : 'Live sync'}</span>
       </div>
     );
   }
@@ -30,7 +57,7 @@ export const ConnectionBadge: React.FC = () => {
   if (transportMode === 'HTTP_FALLBACK') {
     return (
       <div
-        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold"
+        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold whitespace-nowrap"
         style={{
           backgroundColor: 'var(--signal-amber-tint)',
           borderColor: 'var(--signal-amber-border)',
@@ -39,7 +66,7 @@ export const ConnectionBadge: React.FC = () => {
         title="WebSocket interrupted by RF congestion — automatic HTTP fallback is active"
       >
         <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-        <span>{totalInFlight > 0 ? `HTTP sync (${totalInFlight})` : 'Auto-updating'}</span>
+        <span>{showInFlight ? `HTTP sync (${totalInFlight})` : 'Auto-updating'}</span>
       </div>
     );
   }

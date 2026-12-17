@@ -28,7 +28,7 @@ export const PenaltyControls: React.FC<PenaltyControlsProps> = ({
           <PenaltyPips count={penalties} team={team} size="sm" label="Penalties" />
           {pendingDelta !== 0 && (
             <span
-              className="px-2 py-0.5 rounded-full border text-[11px] font-semibold animate-pulse"
+              className="px-2 py-0.5 rounded-full border text-[11px] leading-none font-semibold animate-pulse"
               style={{
                 backgroundColor: 'var(--signal-amber-tint)',
                 borderColor: 'var(--signal-amber-border)',

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useArenaStore, getPendingDeltas } from '../store/arenaStore';
 import { useArenaWebSocket } from '../hooks/useArenaWebSocket';
+import { useDelayedOutboxIndicator } from '../hooks/useDelayedOutboxIndicator';
 import { useRefereeHotkeys } from '../hooks/useRefereeHotkeys';
 import { useAudioBuzzer } from '../hooks/useAudioBuzzer';
 import { HeaderNav } from '../components/common/HeaderNav';
@@ -64,11 +65,17 @@ export const RefereeConsole: React.FC = () => {
 
   const queuedCommands = commandOutbox[arenaId] || [];
   const pendingDeltas = getPendingDeltas(queuedCommands);
+  const showQueuedUi = useDelayedOutboxIndicator(queuedCommands, transportMode);
 
   const displayRedScore = Math.max(0, arenaState.redScore + pendingDeltas.redScoreDelta);
   const displayBlueScore = Math.max(0, arenaState.blueScore + pendingDeltas.blueScoreDelta);
   const displayRedPenalties = Math.max(0, arenaState.redPenalties + pendingDeltas.redPenaltyDelta);
   const displayBluePenalties = Math.max(0, arenaState.bluePenalties + pendingDeltas.bluePenaltyDelta);
+
+  const visiblePendingRedScore = showQueuedUi ? pendingDeltas.redScoreDelta : 0;
+  const visiblePendingBlueScore = showQueuedUi ? pendingDeltas.blueScoreDelta : 0;
+  const visiblePendingRedPenalties = showQueuedUi ? pendingDeltas.redPenaltyDelta : 0;
+  const visiblePendingBluePenalties = showQueuedUi ? pendingDeltas.bluePenaltyDelta : 0;
 
   const handleExplicitToggleTimer = () => {
     sendCommand(arenaState.timerRunning ? 'PAUSE_TIMER' : 'START_TIMER');
@@ -150,67 +157,75 @@ export const RefereeConsole: React.FC = () => {
     <div className="app-shell min-h-screen flex flex-col select-none">
       <HeaderNav arenaId={arenaId} variant="referee" />
 
-      <main className="max-w-7xl mx-auto px-4 lg:px-8 py-6 flex-1 flex flex-col gap-5 w-full">
-        {/* RF Interference / Durable Command Outbox Banner */}
-        {(commandError || transportMode === 'HTTP_FALLBACK' || queuedCommands.length > 0) && (
+      {/* RF Interference / Durable Command Outbox Floating Banner (never shifts console layout) */}
+      {(commandError || transportMode === 'HTTP_FALLBACK' || showQueuedUi) && (
+        <div className="fixed bottom-4 inset-x-4 z-50 pointer-events-none flex justify-center">
           <div
-            className="px-4 py-3 rounded-xl border text-xs font-semibold flex flex-wrap items-center justify-between gap-3"
-            style={
-              commandError
-                ? {
-                    backgroundColor: 'var(--drone-red-tint)',
-                    borderColor: 'var(--drone-red-border)',
-                    color: 'var(--drone-red-text)',
-                  }
-                : {
-                    backgroundColor: 'var(--signal-amber-tint)',
-                    borderColor: 'var(--signal-amber-border)',
-                    color: 'var(--signal-amber-text)',
-                  }
-            }
+            className="pointer-events-auto w-full max-w-3xl rounded-xl border shadow-xl bg-[var(--court-surface)] overflow-hidden"
+            style={{
+              borderColor: commandError ? 'var(--drone-red-border)' : 'var(--signal-amber-border)',
+            }}
           >
-            <div className="flex items-center gap-2">
-              <span
-                className="w-2 h-2 rounded-full animate-pulse shrink-0"
-                style={{ backgroundColor: commandError ? 'var(--drone-red)' : 'var(--signal-amber)' }}
-              />
-              <span>
-                {commandError
-                  ? commandError
-                  : queuedCommands.length > 0
-                  ? `${queuedCommands.length} score/penalty action${
-                      queuedCommands.length > 1 ? 's' : ''
-                    } queued for Set ${arenaState.currentSet} — syncing automatically when connection recovers.`
-                  : 'RF congestion detected — HTTP fallback active (scoring and timer commands remain live).'}
-              </span>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              {pendingCommands > 0 && (
-                <span className="px-2 py-0.5 rounded bg-[var(--court-surface)] text-[var(--court-ink)]">
-                  In flight: {pendingCommands}
+            <div
+              className="px-4 py-3 text-xs font-semibold flex flex-wrap items-center justify-between gap-3"
+              style={
+                commandError
+                  ? {
+                      backgroundColor: 'var(--drone-red-tint)',
+                      color: 'var(--drone-red-text)',
+                    }
+                  : {
+                      backgroundColor: 'var(--signal-amber-tint)',
+                      color: 'var(--signal-amber-text)',
+                    }
+              }
+            >
+              <div className="flex items-center gap-2">
+                <span
+                  className="w-2 h-2 rounded-full animate-pulse shrink-0"
+                  style={{ backgroundColor: commandError ? 'var(--drone-red)' : 'var(--signal-amber)' }}
+                />
+                <span>
+                  {commandError
+                    ? commandError
+                    : showQueuedUi && queuedCommands.length > 0
+                    ? `${queuedCommands.length} score/penalty action${
+                        queuedCommands.length > 1 ? 's' : ''
+                      } queued for Set ${arenaState.currentSet} — syncing automatically when connection recovers.`
+                    : 'RF congestion detected — HTTP fallback active (scoring and timer commands remain live).'}
                 </span>
-              )}
-              {queuedCommands.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => clearOutboxForArena(arenaId)}
-                  className="px-2.5 py-1 rounded-md bg-[var(--court-surface)] border border-[var(--court-line)] text-[var(--court-ink)]"
-                >
-                  Clear queue ({queuedCommands.length})
-                </button>
-              )}
-              {commandError && (
-                <button
-                  type="button"
-                  onClick={() => setCommandError(null)}
-                  className="px-2.5 py-1 rounded-md bg-[var(--court-surface)] border border-[var(--court-line)] text-[var(--court-ink)]"
-                >
-                  Dismiss
-                </button>
-              )}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {pendingCommands > 0 && (
+                  <span className="px-2 py-0.5 rounded bg-[var(--court-surface)] text-[var(--court-ink)]">
+                    In flight: {pendingCommands}
+                  </span>
+                )}
+                {showQueuedUi && queuedCommands.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => clearOutboxForArena(arenaId)}
+                    className="px-2.5 py-1 rounded-md bg-[var(--court-surface)] border border-[var(--court-line)] text-[var(--court-ink)]"
+                  >
+                    Clear queue ({queuedCommands.length})
+                  </button>
+                )}
+                {commandError && (
+                  <button
+                    type="button"
+                    onClick={() => setCommandError(null)}
+                    className="px-2.5 py-1 rounded-md bg-[var(--court-surface)] border border-[var(--court-line)] text-[var(--court-ink)]"
+                  >
+                    Dismiss
+                  </button>
+                )}
+              </div>
             </div>
           </div>
-        )}
+        </div>
+      )}
+
+      <main className="max-w-7xl mx-auto px-4 lg:px-8 py-6 flex-1 flex flex-col gap-5 w-full">
 
         {/* Match Identity & Utility Bar */}
         <section className="p-5 rounded-2xl bg-[var(--court-surface)] border border-[var(--court-line)] flex flex-wrap items-center justify-between gap-4">
@@ -244,8 +259,11 @@ export const RefereeConsole: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              disabled={!arenaStates[arenaId]?.matchSessionId || queuedCommands.length > 0 || pendingCommands > 0}
-              onClick={() => setIsBracketOpen(true)}
+              disabled={!arenaStates[arenaId]?.matchSessionId || showQueuedUi}
+              onClick={() => {
+                if (queuedCommands.length > 0 || pendingCommands > 0) return;
+                setIsBracketOpen(true);
+              }}
               className="px-3 py-2 rounded-lg bg-[var(--court-control-bg)] hover:bg-[var(--court-control-hover)] text-[var(--court-ink)] border border-[var(--court-line)] text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
             >
               <GitFork className="h-4 w-4 rotate-90 text-[var(--court-accent-link)]" />
@@ -448,7 +466,7 @@ export const RefereeConsole: React.FC = () => {
                 teamName={arenaState.teamRed}
                 logoUrl={arenaState.teamRedLogoUrl}
                 score={displayRedScore}
-                pendingDelta={pendingDeltas.redScoreDelta}
+                pendingDelta={visiblePendingRedScore}
                 onAddScore={() => sendCommand('ADD_RED_SCORE')}
                 onSubScore={() => sendCommand('SUB_RED_SCORE')}
                 onEditClick={() => setIsOverrideOpen(true)}
@@ -458,7 +476,7 @@ export const RefereeConsole: React.FC = () => {
               <PenaltyControls
                 team="red"
                 penalties={displayRedPenalties}
-                pendingDelta={pendingDeltas.redPenaltyDelta}
+                pendingDelta={visiblePendingRedPenalties}
                 onAddPenalty={() => sendCommand('ADD_RED_PENALTY')}
                 onSubPenalty={() => sendCommand('SUB_RED_PENALTY')}
                 hotkeyInfo="Shift + ↑ / ↓"
@@ -471,7 +489,7 @@ export const RefereeConsole: React.FC = () => {
                 teamName={arenaState.teamBlue}
                 logoUrl={arenaState.teamBlueLogoUrl}
                 score={displayBlueScore}
-                pendingDelta={pendingDeltas.blueScoreDelta}
+                pendingDelta={visiblePendingBlueScore}
                 onAddScore={() => sendCommand('ADD_BLUE_SCORE')}
                 onSubScore={() => sendCommand('SUB_BLUE_SCORE')}
                 onEditClick={() => setIsOverrideOpen(true)}
@@ -481,7 +499,7 @@ export const RefereeConsole: React.FC = () => {
               <PenaltyControls
                 team="blue"
                 penalties={displayBluePenalties}
-                pendingDelta={pendingDeltas.bluePenaltyDelta}
+                pendingDelta={visiblePendingBluePenalties}
                 onAddPenalty={() => sendCommand('ADD_BLUE_PENALTY')}
                 onSubPenalty={() => sendCommand('SUB_BLUE_PENALTY')}
                 hotkeyInfo="E / D"
@@ -496,7 +514,7 @@ export const RefereeConsole: React.FC = () => {
                 teamName={arenaState.teamBlue}
                 logoUrl={arenaState.teamBlueLogoUrl}
                 score={displayBlueScore}
-                pendingDelta={pendingDeltas.blueScoreDelta}
+                pendingDelta={visiblePendingBlueScore}
                 onAddScore={() => sendCommand('ADD_BLUE_SCORE')}
                 onSubScore={() => sendCommand('SUB_BLUE_SCORE')}
                 onEditClick={() => setIsOverrideOpen(true)}
@@ -506,7 +524,7 @@ export const RefereeConsole: React.FC = () => {
               <PenaltyControls
                 team="blue"
                 penalties={displayBluePenalties}
-                pendingDelta={pendingDeltas.bluePenaltyDelta}
+                pendingDelta={visiblePendingBluePenalties}
                 onAddPenalty={() => sendCommand('ADD_BLUE_PENALTY')}
                 onSubPenalty={() => sendCommand('SUB_BLUE_PENALTY')}
                 hotkeyInfo="E / D"
@@ -519,7 +537,7 @@ export const RefereeConsole: React.FC = () => {
                 teamName={arenaState.teamRed}
                 logoUrl={arenaState.teamRedLogoUrl}
                 score={displayRedScore}
-                pendingDelta={pendingDeltas.redScoreDelta}
+                pendingDelta={visiblePendingRedScore}
                 onAddScore={() => sendCommand('ADD_RED_SCORE')}
                 onSubScore={() => sendCommand('SUB_RED_SCORE')}
                 onEditClick={() => setIsOverrideOpen(true)}
@@ -529,7 +547,7 @@ export const RefereeConsole: React.FC = () => {
               <PenaltyControls
                 team="red"
                 penalties={displayRedPenalties}
-                pendingDelta={pendingDeltas.redPenaltyDelta}
+                pendingDelta={visiblePendingRedPenalties}
                 onAddPenalty={() => sendCommand('ADD_RED_PENALTY')}
                 onSubPenalty={() => sendCommand('SUB_RED_PENALTY')}
                 hotkeyInfo="Shift + ↑ / ↓"
